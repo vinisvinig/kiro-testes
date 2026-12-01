@@ -13,18 +13,77 @@ export const SECTOR_LIMIT = 6 // Limite de ingressos por pedido em cada setor (m
 export const COMBO_LIMIT = 4 // Máximo de unidades do mesmo combo por sessão
 
 /**
- * Códigos validadores: confirmam o direito a uma tarifa (BIN de cartão Banrisul/Bradesco,
- * código de empresa parceira etc.). Não são cupom de desconto.
- * `codes` simula a validação; na integração real isso vem da API.
+ * Benefícios com código validador: confirmam o direito a uma tarifa (cliente Banrisul, Bradesco etc.).
+ * Não são cupom de desconto. Cada ingresso com benefício tem o seu titular: a pessoa valida um código por
+ * ingresso, na própria seleção, e pode usar o código de outro titular no ingresso seguinte.
+ * Os campos variam por benefício (`fields`): o Banrisul pede só o código; o Bradesco pede código, nome,
+ * e-mail e CPF. `codes` simula a validação; na integração real isso vem da API do parceiro.
  */
 export const VALIDATORS = {
   banrisul: {
     id: 'banrisul',
     name: 'Cliente Banrisul',
-    help: 'Informe os 6 primeiros dígitos do cartão Banrisul. O restante do cartão não é solicitado.',
-    placeholder: 'Ex.: 627780',
-    codes: ['123456', '627780', '636117', '506776'],
+    fields: ['code'],
+    // CPF do titular (só números) ou código promocional
+    codes: ['12345678909', '98765432100', 'BANRI2026', '627780', '636117', '506776'],
+    demo: 'Simulação: use 123.456.789-09 ou BANRI2026.',
   },
+  bradesco: {
+    id: 'bradesco',
+    name: 'Cliente Bradesco',
+    fields: ['code', 'name', 'email', 'cpf'],
+    codes: ['BRADESCO2026', 'BRAD10'],
+    demo: 'Simulação: use o código BRADESCO2026 e um CPF válido (ex.: 987.654.321-00).',
+  },
+}
+
+export const HOLDER_FIELDS = {
+  code: { label: 'Código validador', placeholder: 'Digite o código', autoComplete: 'off' },
+  name: { label: 'Nome completo', placeholder: 'Digite o nome completo', autoComplete: 'name' },
+  email: { label: 'E-mail', placeholder: 'Digite o e-mail', autoComplete: 'email', type: 'email', inputMode: 'email' },
+  cpf: { label: 'CPF', placeholder: '000.000.000-00', autoComplete: 'off', inputMode: 'numeric' },
+}
+
+const digits = (v = '') => v.replace(/\D/g, '')
+export const normCode = (v = '') => v.toUpperCase().replace(/[^0-9A-Z]/g, '')
+export function maskCpf(v = '') {
+  const d = digits(v).slice(0, 11)
+  return d.replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2')
+}
+export function cpfValid(v) {
+  const d = digits(v)
+  if (d.length !== 11 || /^(\d)\1+$/.test(d)) return false
+  const dv = (n) => {
+    let s = 0
+    for (let i = 0; i < n; i++) s += +d[i] * (n + 1 - i)
+    return ((s * 10) % 11) % 10
+  }
+  return dv(9) === +d[9] && dv(10) === +d[10]
+}
+
+/**
+ * Valida o titular de 1 ingresso com benefício. `used`: chaves de titulares já usados no pedido
+ * (o mesmo código/CPF não vale para 2 ingressos). Devolve { errors } ou { holder }.
+ */
+export function checkHolder(validatorId, form, used = new Set()) {
+  const v = VALIDATORS[validatorId]
+  const errors = {}
+  const code = normCode(form.code)
+  if (!code) errors.code = 'Informe e valide o código para continuar.'
+  if (v.fields.includes('name') && (form.name || '').trim().split(/\s+/).filter(Boolean).length < 2) errors.name = 'Informe o nome completo.'
+  if (v.fields.includes('email') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((form.email || '').trim())) errors.email = 'Informe um e-mail válido.'
+  if (v.fields.includes('cpf') && !cpfValid(form.cpf)) errors.cpf = 'Informe um CPF válido.'
+  if (Object.keys(errors).length) return { errors }
+  if (!v.codes.includes(code)) return { errors: { code: 'Código não reconhecido. Confira e tente novamente.' } }
+  const key = `${v.id}:${v.fields.includes('cpf') ? digits(form.cpf) : code}`
+  if (used.has(key)) return { errors: { [v.fields.includes('cpf') ? 'cpf' : 'code']: 'Este titular já foi usado em outro ingresso do pedido.' } }
+  // Identificação curta do titular, mostrada no ingresso e no resumo
+  const label = v.fields.includes('cpf')
+    ? `${form.name.trim().split(/\s+/)[0]} · CPF final ${digits(form.cpf).slice(-4)}`
+    : /^\d{11}$/.test(code)
+      ? `CPF final ${code.slice(-4)}`
+      : `Código ${code}`
+  return { holder: { key, label, code, ...(v.fields.includes('cpf') && { name: form.name.trim(), email: form.email.trim(), cpf: digits(form.cpf) }) } }
 }
 
 const MON = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
@@ -76,6 +135,7 @@ export function faresFor(sector, session) {
     { id: 'inteira', name: 'Inteira', desc: 'Valor integral', price: full },
     { id: 'meia', name: 'Meia-entrada estudante', desc: 'Comprovação na entrada', price: full / 2 },
     { id: 'banrisul', name: 'Cliente Banrisul 50% OFF', desc: 'Cartão elegível · sujeito à validação', price: full / 2, validator: 'banrisul' },
+    { id: 'bradesco', name: 'Cliente Bradesco 30% OFF', desc: 'Pede código, nome, e-mail e CPF do titular', price: full * 0.7, validator: 'bradesco' },
   ]
 }
 
@@ -193,7 +253,7 @@ export const EVENT = {
     },
     {
       q: 'Desconto para clientes de cartões parceiros',
-      a: 'Clientes Banrisul têm 50% de desconto. Na compra, informe no resumo do pedido o código validador (os 6 primeiros dígitos do cartão) para confirmar o benefício. O pagamento deve ser feito com o mesmo cartão.',
+      a: 'Clientes Banrisul têm 50% de desconto e clientes Bradesco, 30%. Ao escolher o ingresso com benefício, informe o código validador do titular (no Bradesco também nome, e-mail e CPF). Cada ingresso tem o seu titular: para levar outro, valide o código de outra pessoa que também seja cliente.',
     },
     {
       q: 'Acessibilidade física e áreas especiais',

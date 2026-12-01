@@ -3,24 +3,28 @@
 // pedido pode ter ingressos de várias datas e misturar ingressos individuais e combos.
 // Figma: 8522:122498 (sessão), 8592:124686 (individual), 8604:125959 (com assento),
 // 8609:123478 (tarifa por assento), 9828:108002 (combos por setor), 9401:52957 (resumo).
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import {
   COMBOS,
   COMBO_LIMIT,
   EVENT,
+  HOLDER_FIELDS,
   SECTORS,
   SECTOR_LIMIT,
   SEAT_ROWS,
   SERVICE_FEE,
   SESSIONS,
+  VALIDATORS,
+  checkHolder,
   comboItemsLabel,
   lotLabel,
   comboPrice,
   faresFor,
   minFare,
+  maskCpf,
   occupiedFor,
 } from './eventData.js'
-import { deriveOrder, keyOf, roomIn, takenElsewhere } from './order.js'
+import { deriveOrder, keyOf, roomIn, takenElsewhere, usedHolders } from './order.js'
 import { Badge, Card, CardTitle, Collapse, CourtesyHint, Eyebrow, Ico, InfoBanner, MapDialog, Note, Stepper, VenueMap, brl } from './parts.jsx'
 import { OrderSummary, MobileBuyBar } from './OrderSummary.jsx'
 import { useDragScroll } from '../components/home/ui.jsx'
@@ -419,26 +423,125 @@ function SectorRow({ sector, session, open, onToggle, count }) {
   )
 }
 
-/** Aviso abaixo de uma tarifa que exige código validador (o campo fica no resumo do pedido). */
-const ValidatorHint = () => (
-  <p className="flex items-center gap-1.5 rounded-xl bg-[#fffbeb] px-3 py-2 font-ui text-xs text-ink-2">
-    <Ico name="info" className="size-4 text-alert" />
-    Este tipo de ingresso pede um código validador. Informe no resumo do pedido, logo abaixo dos ingressos.
+/**
+ * Validação do titular de 1 ingresso com benefício (Figma "Validação de benefício"), dentro da própria tarifa
+ * ou do assento. Os campos dependem do benefício: Banrisul só o código; Bradesco código, nome, e-mail e CPF.
+ * "Validar e adicionar" só põe o ingresso no pedido quando o titular é validado.
+ */
+function HolderForm({ validator, used, onValid, onCancel, cancelLabel = 'Cancelar' }) {
+  const v = VALIDATORS[validator]
+  const id = useId()
+  const [form, setForm] = useState({})
+  const [errors, setErrors] = useState({})
+  const first = useRef(null)
+  useEffect(() => first.current?.focus({ preventScroll: true }), [])
+  const set = (f, value) => {
+    setForm((x) => ({ ...x, [f]: f === 'cpf' ? maskCpf(value) : value }))
+    if (errors[f]) setErrors((e) => ({ ...e, [f]: undefined }))
+  }
+  const submit = (e) => {
+    e.preventDefault()
+    const r = checkHolder(validator, form, used)
+    if (r.errors) {
+      setErrors(r.errors)
+      // Leva o foco ao primeiro campo com erro
+      const bad = v.fields.find((f) => r.errors[f])
+      document.getElementById(`${id}-${bad}`)?.focus()
+      return
+    }
+    onValid(r.holder)
+  }
+  const many = v.fields.length > 1
+  const field = (f, i) => {
+    const cfg = HOLDER_FIELDS[f]
+    const err = errors[f]
+    return (
+      <div key={f} className="flex min-w-0 flex-col gap-1.5">
+        <label htmlFor={`${id}-${f}`} className={`font-ui text-sm text-ink-2 ${i === 0 ? 'pr-10 md:pr-0' : ''} ${i === 1 ? 'md:pr-10' : ''}`}>
+          {cfg.label}
+        </label>
+        <input
+          ref={i === 0 ? first : undefined}
+          id={`${id}-${f}`}
+          type={cfg.type || 'text'}
+          inputMode={cfg.inputMode}
+          autoComplete={cfg.autoComplete}
+          spellCheck={false}
+          placeholder={cfg.placeholder}
+          value={form[f] || ''}
+          onChange={(e) => set(f, e.target.value)}
+          aria-invalid={!!err}
+          aria-describedby={err ? `${id}-${f}-e` : undefined}
+          className={`h-11 w-full rounded-lg border bg-white px-3 font-ui text-sm text-ink outline-none placeholder:text-ink-4 focus:border-brand ${err ? 'border-danger text-danger' : 'border-line'}`}
+        />
+        {err && (
+          <p id={`${id}-${f}-e`} className="font-ui text-xs text-danger" aria-live="polite">
+            {err}
+          </p>
+        )}
+      </div>
+    )
+  }
+  return (
+    <form onSubmit={submit} noValidate className="relative rounded-xl border border-line bg-white p-4" aria-label={`Validar ${v.name}`}>
+      <button
+        type="button"
+        onClick={onCancel}
+        aria-label={cancelLabel}
+        className="absolute right-3 top-3 flex size-8 items-center justify-center rounded-full text-ink hover:bg-body-3"
+      >
+        <Ico name="close" className="size-5" />
+      </button>
+      {many ? (
+        <div className="flex flex-col gap-4">
+          <div className="grid gap-4 md:grid-cols-2">{v.fields.map(field)}</div>
+          <button type="submit" className="h-11 self-stretch rounded-full bg-brand px-6 font-ui text-sm font-semibold text-white hover:brightness-110 md:self-end">
+            Validar e adicionar
+          </button>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3 md:flex-row md:items-start">
+          <div className="min-w-0 flex-1">{field('code', 0)}</div>
+          <button type="submit" className="h-11 shrink-0 rounded-full bg-brand px-6 font-ui text-sm font-semibold text-white hover:brightness-110 md:mt-[26px]">
+            Validar e adicionar
+          </button>
+        </div>
+      )}
+      <p className="mt-3 font-ui text-[11px] text-ink-3">{v.demo}</p>
+    </form>
+  )
+}
+
+/** Ingresso com benefício já validado: "Ingresso · CPF final 8909". */
+const HolderBadge = ({ holder }) => (
+  <p className="flex items-center gap-2 rounded-lg bg-[#f0fdf4] px-3 py-2 font-ui text-xs text-ink-2">
+    <Ico name="checkCircle" className="size-4 shrink-0 text-success" />
+    Ingresso · {holder.label}
   </p>
 )
 
 /* Setor livre (pista / sem assento) */
 function FreeBody({ sector, order, dispatch, session }) {
   const fares = faresFor(sector, session)
-  const q = order.qty[keyOf(order.sessionId, sector.id)] || {}
+  const k = keyOf(order.sessionId, sector.id)
+  const q = order.qty[k] || {}
   const room = roomIn(order, sector.id)
+  // Tarifa com benefício com o formulário do titular aberto (o + abre o formulário em vez de somar)
+  const [adding, setAdding] = useState(null)
+  useEffect(() => setAdding(null), [order.sessionId])
 
   return (
     <div className="flex flex-col gap-3 rounded-2xl border border-line bg-body-2 p-3 md:p-4">
       {fares.map((f) => {
         const n = q[f.id] || 0
+        const holders = f.validator ? (order.holders[`${k}|${f.id}`] || []).slice(0, n) : []
+        const open = adding === f.id
+        const change = (v) => {
+          if (f.validator && v > n) return setAdding(f.id)
+          dispatch({ type: 'qty', sector: sector.id, fare: f.id, n: v })
+        }
         return (
-          <div key={f.id} className={`rounded-2xl border bg-white transition ${n > 0 ? 'border-brand' : 'border-line'}`}>
+          <div key={f.id} className={`rounded-2xl border bg-white transition ${n > 0 || open ? 'border-brand' : 'border-line'}`}>
             {/* Celular (Figma 9986:126783): tarifa e preço na mesma linha, quantidade abaixo à direita, sem ícone */}
             <div className="flex flex-col items-end gap-3 p-4 md:flex-row md:items-center">
               <Ico name="ticket" className="hidden size-6 text-ink md:block" />
@@ -452,11 +555,26 @@ function FreeBody({ sector, order, dispatch, session }) {
                   <Fee value={f.price} as="p" />
                 </div>
               </div>
-              <Stepper label={f.name} value={n} canAdd={room > 0} onChange={(v) => dispatch({ type: 'qty', sector: sector.id, fare: f.id, n: v })} />
+              {/* Com o formulário aberto, + e − ficam travados até validar ou fechar */}
+              <Stepper label={f.name} value={n} min={open ? n : 0} canAdd={room > 0 && !open} onChange={change} />
             </div>
-            {f.validator && n > 0 && (
-              <div className="px-3 pb-3">
-                <ValidatorHint />
+            {(holders.length > 0 || open) && (
+              <div className="flex flex-col gap-2 px-3 pb-3 md:px-4 md:pb-4">
+                {holders.map((h) => (
+                  <HolderBadge key={h.key} holder={h} />
+                ))}
+                {open && (
+                  <HolderForm
+                    validator={f.validator}
+                    used={usedHolders(order)}
+                    onCancel={() => setAdding(null)}
+                    cancelLabel="Fechar sem adicionar"
+                    onValid={(holder) => {
+                      dispatch({ type: 'benefitAdd', sector: sector.id, fare: f.id, holder })
+                      setAdding(null)
+                    }}
+                  />
+                )}
               </div>
             )}
           </div>
@@ -674,7 +792,6 @@ function SeatFirstBody({ sector, order, dispatch, session }) {
   const isFree = (s) => free.has(`${k}:${s.id}`)
   const fareOf = (s) => (isFree(s) ? null : fares.find((f) => f.id === s.fare))
   const defined = mine.filter((s) => s.fare || isFree(s)).length
-  const needsCode = mine.some((s) => fareOf(s)?.validator)
   // Assento com as tarifas abertas: o escolhido pela pessoa ou, se ele virou cortesia, o próximo pendente
   const openSel = mine.find((s) => s.id === order.openSeat)
   const openId = openSel && !isFree(openSel) ? openSel.id : openSel ? mine.find((s) => !s.fare && !isFree(s))?.id : null
@@ -757,6 +874,21 @@ function SeatFirstBody({ sector, order, dispatch, session }) {
                         <Ico name="warning" className="size-5 shrink-0 text-orange" />
                       )}
                     </button>
+                    {f?.validator && !open && (
+                      <div data-pending-holder={s.holder ? undefined : s.id} className="scroll-mt-28 px-3 pb-3">
+                        {s.holder ? (
+                          <HolderBadge holder={s.holder} />
+                        ) : (
+                          <HolderForm
+                            validator={f.validator}
+                            used={usedHolders(order, `${k}:${s.id}`)}
+                            cancelLabel={`Remover o assento ${s.id}`}
+                            onCancel={() => toggle(s.id)}
+                            onValid={(holder) => dispatch({ type: 'seatHolder', sector: sector.id, seat: s.id, holder })}
+                          />
+                        )}
+                      </div>
+                    )}
                     {open && (
                       <div role="radiogroup" aria-label={`Tarifa do assento ${s.id}`} className="flex flex-col gap-2 border-t border-line px-3 py-3">
                         <p className="font-ui text-xs font-semibold text-ink-2">Selecione a tarifa do assento</p>
@@ -789,7 +921,6 @@ function SeatFirstBody({ sector, order, dispatch, session }) {
                 )
               })}
             </ul>
-            {needsCode && <ValidatorHint />}
           </div>
         )}
       </div>
@@ -798,7 +929,7 @@ function SeatFirstBody({ sector, order, dispatch, session }) {
 }
 
 /* Assento marcado, ingresso individual: a tarifa é escolhida no próprio mapa */
-const SHORT = { inteira: 'Inteira', meia: 'Meia', banrisul: 'Banrisul' }
+const SHORT = { inteira: 'Inteira', meia: 'Meia', banrisul: 'Banrisul', bradesco: 'Bradesco' }
 
 function SeatBody({ sector, order, dispatch, session }) {
   // Guns N'Roses: primeiro os lugares, depois a tarifa de cada um
@@ -807,9 +938,9 @@ function SeatBody({ sector, order, dispatch, session }) {
   const fares = faresFor(sector, session)
   const mine = order.seats[k] || []
   const occupied = new Set([...occupiedFor(order.sessionId), ...takenElsewhere(order, sector.id, k)])
-  const needsCode = mine.some((s) => fares.find((f) => f.id === s.fare)?.validator)
   const toggle = (seat) => dispatch({ type: 'seat', sector: sector.id, seat })
   const fareOf = (id) => fares.find((f) => f.id === mine.find((s) => s.id === id)?.fare)
+  const ready = mine.filter((s) => !(fareOf(s.id)?.validator && !s.holder)).length
 
   const fareFor = Object.assign((id) => {
     const f = fareOf(id)
@@ -831,35 +962,60 @@ function SeatBody({ sector, order, dispatch, session }) {
         />
         {mine.length > 0 && (
           <div className="flex flex-col gap-3">
+            {/* Assento com benefício só conta depois de validado (Figma "A4 aguardando validação") */}
             <p className="text-base font-semibold text-ink">
-              {mine.length} {mine.length === 1 ? 'assento selecionado' : 'assentos selecionados'}
+              {ready === 0 ? 'Assento aguardando validação' : `${ready} ${ready === 1 ? 'assento selecionado' : 'assentos selecionados'}`}
             </p>
             <ul className="flex flex-col gap-2">
               {mine.map((s) => {
                 const f = fareOf(s.id)
+                const pending = f?.validator && !s.holder
                 return (
-                  <li key={s.id} className="flex items-center gap-3 rounded-xl border border-line bg-white px-3 py-2.5">
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-brand font-ui text-xs font-semibold text-white">{s.id}</span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold text-ink">{f?.name}</span>
-                      <span className="block font-ui text-xs text-ink-3">
-                        Linha {s.id[0]} · Assento {s.id.slice(1)} · {f ? `${brl(f.price)} +taxa ${brl(f.price * SERVICE_FEE)}` : ''}
+                  <li
+                    key={s.id}
+                    data-pending-holder={pending ? s.id : undefined}
+                    className={`scroll-mt-28 rounded-xl border bg-white ${pending ? 'border-alert ring-2 ring-alert/15' : f?.validator ? 'border-brand' : 'border-line'}`}
+                  >
+                    <div className="flex items-center gap-3 px-3 py-2.5">
+                      <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-brand font-ui text-xs font-semibold text-white">{s.id}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-semibold text-ink">{f?.name}</span>
+                        <span className="block font-ui text-xs text-ink-3">
+                          Linha {s.id[0]} · Assento {s.id.slice(1)} · {f ? `${brl(f.price)} +taxa ${brl(f.price * SERVICE_FEE)}` : ''}
+                        </span>
+                        {pending && <span className="block font-ui text-xs font-semibold text-alert">Validação pendente</span>}
                       </span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => toggle(s.id)}
-                      aria-label={`Remover assento ${s.id}`}
-                      className="flex size-8 items-center justify-center rounded-lg border border-danger text-danger hover:bg-[#fef2f2]"
-                    >
-                      <Ico name="trash" className="size-4" />
-                    </button>
+                      {!pending && (
+                        <button
+                          type="button"
+                          onClick={() => toggle(s.id)}
+                          aria-label={`Remover assento ${s.id}`}
+                          className="flex size-8 items-center justify-center rounded-lg border border-danger text-danger hover:bg-[#fef2f2]"
+                        >
+                          <Ico name="trash" className="size-4" />
+                        </button>
+                      )}
+                    </div>
+                    {f?.validator && (
+                      <div className="px-3 pb-3">
+                        {s.holder ? (
+                          <HolderBadge holder={s.holder} />
+                        ) : (
+                          <HolderForm
+                            validator={f.validator}
+                            used={usedHolders(order, `${k}:${s.id}`)}
+                            cancelLabel={`Remover o assento ${s.id}`}
+                            onCancel={() => toggle(s.id)}
+                            onValid={(holder) => dispatch({ type: 'seatHolder', sector: sector.id, seat: s.id, holder })}
+                          />
+                        )}
+                      </div>
+                    )}
                   </li>
                 )
               })}
             </ul>
             <Note>Para trocar a tarifa, clique de novo no assento no mapa.</Note>
-            {needsCode && <ValidatorHint />}
           </div>
         )}
       </div>

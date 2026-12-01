@@ -301,6 +301,7 @@ function CourtesyItem({ line: l, onRemove }) {
         <p className="text-xs leading-4 text-ink-2">
           {l.qty === 1 ? 'Um dos ingressos escolhidos' : `${l.qty} dos ingressos escolhidos`} sai de graça
           {l.seats.length > 0 && ` · ${l.seats.length === 1 ? 'assento' : 'assentos'} ${l.seats.join(', ')}`}
+                  {l.holder && ` · ${l.holder.label}`}
         </p>
         {/* Remover existe porque cortesia e cupom não se somam: para usar um cupom, a pessoa remove a cortesia */}
         {onRemove && (
@@ -345,6 +346,7 @@ function EventSummary({ order, onRemoveCourtesy }) {
                 <span className="block text-sm leading-5 text-ink-3">
                   {l.kind === 'combo' ? comboDetail(l.combo) : `${l.qty}x ${l.fare.name}`}
                   {l.seats.length > 0 && ` · ${l.seats.length === 1 ? 'assento' : 'assentos'} ${l.seats.join(', ')}`}
+                  {l.holder && ` · ${l.holder.label}`}
                 </span>
               </span>
               <span className="whitespace-nowrap text-base font-semibold leading-6 text-ink">{brl(l.amount)}</span>
@@ -1188,7 +1190,6 @@ function SummaryRows({ t, order, className = '' }) {
       {row('Ingressos', brl(t.subtotal + (order.courtesy?.off || 0)))}
       {order.courtesy && row(`Cortesia (${order.courtesy.n} ${order.courtesy.n === 1 ? 'ingresso grátis' : 'ingressos grátis'})`, `− ${brl(order.courtesy.off)}`, 'text-success')}
       {t.couponOff > 0 && row('Cupons de desconto', `− ${brl(t.couponOff)}`, 'text-success')}
-      {order.validators.length > 0 && row('Código validador', 'Validado', 'text-success')}
       {row('Taxa de serviço', brl(t.fee))}
       {t.insurance > 0 && row('Seguro', brl(t.insurance))}
       {t.club > 0 && row('Clube Planeta', brl(t.club))}
@@ -1233,6 +1234,7 @@ function MobileOrderCard({ t, order, onRemoveCourtesy, remaining = null, id = `$
               <span>
                 {l.kind === 'combo' ? comboDetail(l.combo) : `${l.qty}x ${l.fare.name}`}
                 {l.seats.length > 0 && ` · ${l.seats.length === 1 ? 'assento' : 'assentos'} ${l.seats.join(', ')}`}
+                  {l.holder && ` · ${l.holder.label}`}
               </span>
               <span className="whitespace-nowrap">{brl(l.amount)}</span>
             </p>
@@ -1280,7 +1282,6 @@ function Totals({ t, order, remaining, title = 'Total à vista', showTimer = tru
         {row('Ingressos', brl(t.subtotal + (order.courtesy?.off || 0)))}
       {order.courtesy && row(`Cortesia (${order.courtesy.n} ${order.courtesy.n === 1 ? 'ingresso grátis' : 'ingressos grátis'})`, `− ${brl(order.courtesy.off)}`, 'text-success')}
         {t.couponOff > 0 && row('Cupons de desconto', `− ${brl(t.couponOff)}`, 'rounded-md bg-[#f0fdf4] px-2 py-1.5 text-success')}
-        {order.validators.length > 0 && row('Código validador', 'Validado', 'rounded-md bg-[#f0fdf4] px-2 py-1.5 text-success')}
         {row('Taxa de serviço', brl(t.fee))}
         {/* Adicionais só aparecem quando contratados */}
         {t.insurance > 0 && row('Seguro', brl(t.insurance))}
