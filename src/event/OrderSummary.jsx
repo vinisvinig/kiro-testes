@@ -164,7 +164,10 @@ function SummaryLine({ line: l, onRemove }) {
 
   return (
     <li className="flex items-start gap-3 rounded-xl border border-line p-3">
-      <div className="min-w-0 flex-1">
+      {/* Textos da esquerda têm prioridade: se não cabem lado a lado, valor e titular descem para baixo deles
+          (flex-wrap usa a largura natural de cada bloco), em vez de espremer a data, o setor e a tarifa. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-x-3 gap-y-1">
+      <div className="min-w-0 max-w-full flex-auto">
         <p className="text-sm font-bold text-ink">{sessionTitle(l.session)}</p>
         <p className="flex items-center gap-1.5 font-ui text-xs text-ink-2">
           {isCombo && <span className="rounded bg-combo-0 px-1 font-ui text-[10px] font-semibold text-combo">Pacote</span>}
@@ -175,11 +178,12 @@ function SummaryLine({ line: l, onRemove }) {
           {l.seats.length > 0 && ` · ${l.seats.join(', ')}`}
         </p>
       </div>
-      <div className="flex flex-col items-end gap-1">
+      <div className="ml-auto flex shrink-0 flex-col items-end gap-1">
         <span className="font-ui text-xs font-bold text-ink">{isCombo || l.fare ? brl(l.amount) : '—'}</span>
         {/* Ingresso com benefício: titular embaixo do valor (Figma "Resumo · dois benefícios") */}
-        {l.holder && <span className="text-right font-ui text-[11px] text-ink-2">{l.holder.label}</span>}
-        {pending && <span className="text-right font-ui text-[11px] font-semibold text-orange">{pending}</span>}
+        {l.holder && <span className="whitespace-nowrap text-right font-ui text-[11px] text-ink-2">{l.holder.label}</span>}
+        {pending && <span className="whitespace-nowrap text-right font-ui text-[11px] font-semibold text-orange">{pending}</span>}
+      </div>
       </div>
       <button
         type="button"
