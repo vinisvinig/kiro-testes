@@ -1,5 +1,5 @@
 // Resumo do pedido (coluna direita, Figma 9401:52957) e barra fixa de compra no celular.
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useModalBehavior } from '../components/home/ui.jsx'
 import { comboDetail, sessionTitle } from './eventData.js'
 import { Card, CourtesyHint, Eyebrow, Ico, brl, useHeightTween } from './parts.jsx'
@@ -119,7 +119,23 @@ export function OrderSummary({ order, derived, dispatch, onFees, onBuy, remainin
   )
 }
 
+/** true quando o bloco `side` desceu para a linha de baixo do `main` (flex-wrap): aí ele alinha à esquerda. */
+function useWrapped() {
+  const main = useRef(null)
+  const side = useRef(null)
+  const [wrapped, setWrapped] = useState(false)
+  useLayoutEffect(() => {
+    const check = () => main.current && side.current && setWrapped(side.current.offsetTop > main.current.offsetTop + 4)
+    check()
+    const ro = new ResizeObserver(check)
+    if (main.current) ro.observe(main.current.parentElement)
+    return () => ro.disconnect()
+  }, [])
+  return { main, side, wrapped }
+}
+
 function SummaryLine({ line: l, onRemove }) {
+  const wrap = useWrapped()
   // Ingresso de cortesia: linha própria em verde, valor "Grátis" e lixeira que remove só a cortesia
   // Ingresso de cortesia (Figma 11061:138879): verde, "Cortesia · setor", Grátis com o valor riscado e lixeira
   if (l.kind === 'courtesy') {
@@ -167,7 +183,7 @@ function SummaryLine({ line: l, onRemove }) {
       {/* Textos da esquerda têm prioridade: se não cabem lado a lado, valor e titular descem para baixo deles
           (flex-wrap usa a largura natural de cada bloco), em vez de espremer a data, o setor e a tarifa. */}
       <div className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-x-3 gap-y-1">
-      <div className="min-w-0 max-w-full flex-auto">
+      <div ref={wrap.main} className="min-w-0 max-w-full flex-auto">
         <p className="text-sm font-bold text-ink">{sessionTitle(l.session)}</p>
         <p className="flex items-center gap-1.5 font-ui text-xs text-ink-2">
           {isCombo && <span className="rounded bg-combo-0 px-1 font-ui text-[10px] font-semibold text-combo">Pacote</span>}
@@ -178,11 +194,12 @@ function SummaryLine({ line: l, onRemove }) {
           {l.seats.length > 0 && ` · ${l.seats.join(', ')}`}
         </p>
       </div>
-      <div className="ml-auto flex shrink-0 flex-col items-end gap-1">
+      {/* Lado a lado: alinhado à direita (Figma). Quando desce para baixo dos textos: alinhado à esquerda, junto deles. */}
+      <div ref={wrap.side} className={`flex shrink-0 flex-col gap-1 ${wrap.wrapped ? 'items-start text-left' : 'ml-auto items-end text-right'}`}>
         <span className="font-ui text-xs font-bold text-ink">{isCombo || l.fare ? brl(l.amount) : '—'}</span>
         {/* Ingresso com benefício: titular embaixo do valor (Figma "Resumo · dois benefícios") */}
-        {l.holder && <span className="whitespace-nowrap text-right font-ui text-[11px] text-ink-2">{l.holder.label}</span>}
-        {pending && <span className="whitespace-nowrap text-right font-ui text-[11px] font-semibold text-orange">{pending}</span>}
+        {l.holder && <span className="whitespace-nowrap font-ui text-[11px] text-ink-2">{l.holder.label}</span>}
+        {pending && <span className="whitespace-nowrap font-ui text-[11px] font-semibold text-orange">{pending}</span>}
       </div>
       </div>
       <button
