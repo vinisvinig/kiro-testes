@@ -26,14 +26,12 @@ export const VALIDATORS = {
     fields: ['code'],
     // CPF do titular (só números) ou código promocional
     codes: ['12345678909', '98765432100', 'BANRI2026', '627780', '636117', '506776'],
-    demo: 'Simulação: use 123.456.789-09 ou BANRI2026.',
   },
   bradesco: {
     id: 'bradesco',
     name: 'Cliente Bradesco',
     fields: ['code', 'name', 'email', 'cpf'],
     codes: ['BRADESCO2026', 'BRAD10'],
-    demo: 'Simulação: use o código BRADESCO2026 e um CPF válido (ex.: 987.654.321-00).',
   },
 }
 

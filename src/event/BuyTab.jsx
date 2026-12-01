@@ -507,7 +507,6 @@ function HolderForm({ validator, used, onValid, onCancel, cancelLabel = 'Cancela
           </button>
         </div>
       )}
-      <p className="mt-3 font-ui text-[11px] text-ink-3">{v.demo}</p>
     </form>
   )
 }
