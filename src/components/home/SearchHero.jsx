@@ -153,11 +153,11 @@ function MobileBanner({ slides }) {
         renderSlide={(s, k, { active, onClick }) => (
           <Link
             key={k}
-            to={s.href}
+            to={s.href || '/'}
             aria-hidden={!active}
             tabIndex={active ? 0 : -1}
             draggable={false}
-            onClick={onClick}
+            onClick={(e) => { if (!s.href) e.preventDefault(); onClick?.(e) }}
             className="relative flex aspect-[358/477] w-full shrink-0 flex-col justify-end overflow-hidden rounded-3xl"
           >
             <img src={s.mobileImage || s.image} alt="" draggable={false} className="absolute inset-0 size-full object-cover" />
@@ -204,11 +204,11 @@ function BannerCarousel({ slides }) {
           renderSlide={(s, k, { active, onClick }) => (
             <Link
               key={k}
-              to={s.href}
+              to={s.href || '/'}
               aria-hidden={!active}
               tabIndex={active ? 0 : -1}
               draggable={false}
-              onClick={onClick}
+              onClick={(e) => { if (!s.href) e.preventDefault(); onClick?.(e) }}
               className="relative flex h-[300px] w-full shrink-0 items-end overflow-hidden rounded-2xl md:aspect-[1264/420] md:h-auto"
             >
               <img src={s.image} alt="" draggable={false} className="absolute inset-0 size-full object-cover" />

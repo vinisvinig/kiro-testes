@@ -1,3 +1,4 @@
+import { SOMENTE_JACK } from '../event/eventData.js'
 // Catálogo de exemplo usado pela busca e pelas páginas de Local.
 // Substitua por chamadas à API real mantendo o mesmo formato (ver src/api.js).
 import { asset } from '../components/home/ui.jsx'
@@ -190,7 +191,9 @@ const cardDate = (iso) => {
   return { dow: DOW[d.getDay()], day: String(d.getDate()).padStart(2, '0'), mon: MON[d.getMonth()] }
 }
 
-export const EVENTS = [...FEATURED, ...RAW].map(([title, category, venueName, date, min, max, tags, image, end, imageClass], i) => {
+const HIDDEN = SOMENTE_JACK ? Object.keys(OWN_PAGES) : []
+
+export const EVENTS = [...FEATURED.filter(([title]) => !HIDDEN.includes(title)), ...RAW].map(([title, category, venueName, date, min, max, tags, image, end, imageClass], i) => {
   const venue = VENUES.find((v) => v.name === venueName)
   return {
     id: i + 1,

@@ -18,6 +18,7 @@ import SearchPage from './search/SearchPage.jsx'
 import LoginDialog from './LoginDialog.jsx'
 import LocalPage from './local/LocalPage.jsx'
 import EventPage from './event/EventPage.jsx'
+import { EVENT_SLUG, SOMENTE_JACK } from './event/eventData.js'
 import { parseParams } from './search/search.js'
 import { useLocation } from './router.jsx'
 
@@ -47,6 +48,8 @@ export default function App() {
   const params = useMemo(() => parseParams(search), [search])
   const localSlug = path.match(/^\/local\/([^/]+)\/?$/)?.[1]
   const eventSlug = path.match(/^\/evento\/([^/]+)\/?$/)?.[1]
+  // Só o Jack na apresentação: Guns e Kim abrem o Jack (SOMENTE_JACK em src/event/eventData.js)
+  const blocked = SOMENTE_JACK && eventSlug && eventSlug !== EVENT_SLUG
 
   // Título da aba fixo em "Uhuu.com" em todas as páginas (pedido do teste de usuário)
   useEffect(() => {
@@ -57,7 +60,7 @@ export default function App() {
   if (path === '/busca') page = <SearchPage params={params} search={search} />
   else if (localSlug) page = <LocalPage key={localSlug} slug={localSlug} />
   // Todos os eventos de demonstração abrem o mesmo evento modelo do Figma.
-  else if (eventSlug) page = <EventPage key={eventSlug} slug={eventSlug} search={search} />
+  else if (eventSlug) page = <EventPage key={blocked ? EVENT_SLUG : eventSlug} slug={blocked ? EVENT_SLUG : eventSlug} search={search} />
 
   return (
     <div className="flex min-h-screen flex-col overflow-x-clip">

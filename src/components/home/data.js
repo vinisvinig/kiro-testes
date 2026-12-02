@@ -1,5 +1,6 @@
 // Conteúdo da home, copiado do Figma. Troque aqui pelos dados reais da API.
 import { asset } from './ui.jsx'
+import { SOMENTE_JACK } from '../../event/eventData.js'
 
 // Página do evento interna (src/event). Todos os cards de demonstração abrem o evento modelo.
 const EVENT_URL = '/evento/o-estranho-mundo-de-jack'
@@ -17,9 +18,9 @@ export const TAG = {
 
 export const heroSlides = [
   // mobileImage: recorte próprio para o banner do celular (358×477), mais bonito que cortar o banner largo
-  { image: asset('hero-1.png'), mobileImage: asset('hero-1-mobile.png'), period: '14/11/26 a 27/11/26', title: 'Kim Walker-Smith', href: '/evento/kim-walker-smith' },
+  { image: asset('hero-1.png'), mobileImage: asset('hero-1-mobile.png'), period: '14/11/26 a 27/11/26', title: 'Kim Walker-Smith', href: SOMENTE_JACK ? null : '/evento/kim-walker-smith' },
   { image: asset('hero-2.png'), mobileImage: asset('hero-2-mobile.png'), period: '14/11/26 a 27/11/26', title: 'O estranho mundo de Jack de Tim Burton', href: EVENT_URL },
-  { image: asset('hero-3.png'), period: '14/11/26 a 27/11/26', title: 'Guns N’Roses', href: '/evento/guns-n-roses' },
+  { image: asset('hero-3.png'), period: '14/11/26 a 27/11/26', title: 'Guns N’Roses', href: SOMENTE_JACK ? null : '/evento/guns-n-roses' },
 ]
 
 export const categories = [

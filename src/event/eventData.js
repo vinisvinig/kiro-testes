@@ -5,6 +5,13 @@ import { asset } from '../components/home/ui.jsx'
 export const EVENT_SLUG = 'o-estranho-mundo-de-jack'
 export const EVENT_HREF = `/evento/${EVENT_SLUG}`
 
+/**
+ * Apresentação para stakeholders: só o evento O estranho mundo de Jack fica disponível.
+ * Guns N’Roses e Kim Walker-Smith somem da busca e das seções, os banners deles não abrem nada
+ * e o endereço deles abre o Jack. Para trazer de volta, troque para false.
+ */
+export const SOMENTE_JACK = true
+
 export const SERVICE_FEE = 0.15 // Taxa de serviço Uhuu
 export const INSTALLMENT_FEE = 0.03 // Teto da taxa de parcelamento (3x)
 export const RESERVE_SECONDS = 15 * 60 // Reserva garantida por 15 min
@@ -427,7 +434,7 @@ const KIM = {
   ],
 }
 
-const EXTRA_EVENTS = { [GUNS_SLUG]: GUNS, [KIM_SLUG]: KIM }
+const EXTRA_EVENTS = SOMENTE_JACK ? {} : { [GUNS_SLUG]: GUNS, [KIM_SLUG]: KIM }
 
 /** Troca o conteúdo do evento exibido (chamado pela página do evento ao abrir pelo endereço). */
 export function setActiveEvent(slug) {
