@@ -83,6 +83,11 @@ export default function OrderSuccess({ result, onHome }) {
             <p className="mt-3 font-ui text-sm leading-6 text-ink-2">
               Confira se o endereço de e-mail está correto para garantir o recebimento dos ingressos. Caso precise corrigi-lo, entre em contato com o suporte.
             </p>
+            {result.delivery === 'bilheteria' && result.pickup && (
+              <p className="mt-3 rounded-xl bg-body-2 p-3 font-ui text-sm text-ink-2">
+                Retire os ingressos físicos em <strong className="text-ink">{result.pickup.name}</strong> ({result.pickup.street} · {result.pickup.detail}), com documento oficial com foto.
+              </p>
+            )}
             {result.delivery === 'expressa' && (
               <p className="mt-3 rounded-xl bg-body-2 p-3 font-ui text-sm text-ink-2">Os ingressos físicos chegam pela entrega expressa em até 5 dias úteis.</p>
             )}

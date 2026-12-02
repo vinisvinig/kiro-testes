@@ -1,5 +1,5 @@
 // Resumo do pedido (coluna direita, Figma 9401:52957) e barra fixa de compra no celular.
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useModalBehavior } from '../components/home/ui.jsx'
 import { comboDetail, sessionTitle } from './eventData.js'
 import { Card, CourtesyHint, Eyebrow, Ico, brl, useHeightTween } from './parts.jsx'
@@ -14,7 +14,25 @@ export const SUMMARY_ID = 'resumo-pedido'
  * com benefício aparece como uma linha própria, com o titular ("CPF final 8909") e a sua lixeira.
  * `feesLink`: no celular o "Entenda as taxas" fica logo abaixo dos valores (Figma 9986:126561).
  */
-function SummaryDetails({ order, derived: d, dispatch, feesLink }) {
+/**
+ * Leva até o que falta na seleção: o ingresso com benefício sem validação (campo do código) ou o
+ * assento sem tarifa. Abre a data e o setor certos e rola até lá; o teclado não abre sozinho.
+ */
+export function goToPending(order, dispatch, line) {
+  if (!line) return
+  if (order.sessionId !== line.session.id) dispatch({ type: 'session', id: line.session.id })
+  if (order.open !== line.sector.id) dispatch({ type: 'open', id: line.sector.id })
+  const fare = !line.fare
+  const seat = line.seats?.[0]
+  if (fare && seat && order.openSeat !== seat) dispatch({ type: 'openSeat', seat })
+  setTimeout(() => {
+    const sel = fare ? `[data-pending-fare="${seat}"]` : `[data-pending-holder="${line.pendingId}"]`
+    const el = document.querySelector(sel) || document.getElementById(`item-${line.sector.id}`)
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, 160)
+}
+
+function SummaryDetails({ order, derived: d, dispatch, feesLink, onGoPending }) {
   const empty = d.count === 0
   return (
     <>
@@ -27,6 +45,7 @@ function SummaryDetails({ order, derived: d, dispatch, feesLink }) {
               <SummaryLine
                 key={l.key}
                 line={l}
+                onPending={() => onGoPending(l)}
                 onRemove={() =>
                   l.kind === 'courtesy'
                     ? dispatch({ type: 'courtesy', on: false })
@@ -95,17 +114,18 @@ export function OrderSummary({ order, derived, dispatch, onFees, onBuy, remainin
         {d.sessions > 1 && <p className="mt-1 font-ui text-xs text-ink-3">Em {d.sessions} datas diferentes</p>}
       </div>
 
-      <SummaryDetails order={order} derived={d} dispatch={dispatch} />
+      <SummaryDetails order={order} derived={d} dispatch={dispatch} onGoPending={(l) => goToPending(order, dispatch, l)} />
 
       <div className="flex flex-col gap-2">
-        <button
-          type="button"
-          onClick={onBuy}
-          disabled={!d.canBuy}
-          className="w-full rounded-full bg-brand py-[14px] font-ui text-[15px] font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:bg-brand/30"
-        >
-          Comprar
-        </button>
+        {/* Igual ao celular: com ingresso pendente (código validador ou tarifa do assento) o Comprar vira
+            "Pendente" em amarelo e leva até o que falta */}
+        <BuyButton
+          d={d}
+          onBuy={onBuy}
+          onPending={() => goToPending(order, dispatch, d.pendingHolders[0])}
+          onPendingFare={() => goToPending(order, dispatch, d.lines.find((x) => x.kind === 'fare' && !x.fare))}
+          className="w-full"
+        />
         {!d.canBuy && !empty && (
           <p className="text-center font-ui text-xs text-orange" aria-live="polite">
             {d.blocker}
@@ -119,23 +139,7 @@ export function OrderSummary({ order, derived, dispatch, onFees, onBuy, remainin
   )
 }
 
-/** true quando o bloco `side` desceu para a linha de baixo do `main` (flex-wrap): aí ele alinha à esquerda. */
-function useWrapped() {
-  const main = useRef(null)
-  const side = useRef(null)
-  const [wrapped, setWrapped] = useState(false)
-  useLayoutEffect(() => {
-    const check = () => main.current && side.current && setWrapped(side.current.offsetTop > main.current.offsetTop + 4)
-    check()
-    const ro = new ResizeObserver(check)
-    if (main.current) ro.observe(main.current.parentElement)
-    return () => ro.disconnect()
-  }, [])
-  return { main, side, wrapped }
-}
-
-function SummaryLine({ line: l, onRemove }) {
-  const wrap = useWrapped()
+function SummaryLine({ line: l, onRemove, onPending }) {
   // Ingresso de cortesia: linha própria em verde, valor "Grátis" e lixeira que remove só a cortesia
   // Ingresso de cortesia (Figma 11061:138879): verde, "Cortesia · setor", Grátis com o valor riscado e lixeira
   if (l.kind === 'courtesy') {
@@ -174,16 +178,16 @@ function SummaryLine({ line: l, onRemove }) {
   if (isCombo && l.missing) pending = l.missing === 1 ? 'Falta 1 ingresso' : `Faltam ${l.missing} ingressos`
   else if (!isCombo && !l.fare) pending = 'Tarifa pendente'
   else if (l.fare?.validator && !l.holder) pending = 'Validação pendente'
+  const canGo = !!onPending && !isCombo && (!l.fare || (l.fare.validator && !l.holder))
 
   const detail = isCombo ? `${l.qty}x ${l.combo.name} · ${comboDetail(l.combo)}` : `${l.qty}x ${l.fare ? l.fare.name : 'tarifa a definir'}`
   const what = isCombo ? `${l.qty}x ${l.combo.name}` : `${l.qty}x ${l.fare?.name ?? 'sem tarifa'}`
 
   return (
     <li className="flex items-start gap-3 rounded-xl border border-line p-3">
-      {/* Textos da esquerda têm prioridade: se não cabem lado a lado, valor e titular descem para baixo deles
-          (flex-wrap usa a largura natural de cada bloco), em vez de espremer a data, o setor e a tarifa. */}
-      <div className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-x-3 gap-y-1">
-      <div ref={wrap.main} className="min-w-0 max-w-full flex-auto">
+      {/* Valor sempre abaixo dos textos, alinhado à esquerda (celular e desktop): a data, o setor e a
+          tarifa ficam com a largura toda e não quebram por causa do valor */}
+      <div className="min-w-0 flex-1">
         <p className="text-sm font-bold text-ink">{sessionTitle(l.session)}</p>
         <p className="flex items-center gap-1.5 font-ui text-xs text-ink-2">
           {isCombo && <span className="rounded bg-combo-0 px-1 font-ui text-[10px] font-semibold text-combo">Pacote</span>}
@@ -193,14 +197,20 @@ function SummaryLine({ line: l, onRemove }) {
           {detail}
           {l.seats.length > 0 && ` · ${l.seats.join(', ')}`}
         </p>
-      </div>
-      {/* Lado a lado: alinhado à direita (Figma). Quando desce para baixo dos textos: alinhado à esquerda, junto deles. */}
-      <div ref={wrap.side} className={`flex shrink-0 flex-col gap-1 ${wrap.wrapped ? 'items-start text-left' : 'ml-auto items-end text-right'}`}>
-        <span className="font-ui text-xs font-bold text-ink">{isCombo || l.fare ? brl(l.amount) : '—'}</span>
-        {/* Ingresso com benefício: titular embaixo do valor (Figma "Resumo · dois benefícios") */}
-        {l.holder && <span className="whitespace-nowrap font-ui text-[11px] text-ink-2">{l.holder.label}</span>}
-        {pending && <span className="whitespace-nowrap font-ui text-[11px] font-semibold text-orange">{pending}</span>}
-      </div>
+        <div className="mt-2 flex flex-col items-start gap-1">
+          <span className="font-ui text-xs font-bold text-ink">{isCombo || l.fare ? brl(l.amount) : '—'}</span>
+          {/* Ingresso com benefício: titular embaixo do valor */}
+          {l.holder && <span className="font-ui text-[11px] text-ink-2">{l.holder.label}</span>}
+          {/* Pendência clicável: leva até onde resolver (o campo do código ou a tarifa do assento) */}
+          {pending &&
+            (canGo ? (
+              <button type="button" onClick={onPending} className="font-ui text-[11px] font-semibold text-orange underline decoration-orange/40 underline-offset-2 hover:decoration-orange">
+                {pending}
+              </button>
+            ) : (
+              <span className="font-ui text-[11px] font-semibold text-orange">{pending}</span>
+            ))}
+        </div>
       </div>
       <button
         type="button"
@@ -250,33 +260,14 @@ export function MobileBuyBar({ order, derived: d, dispatch, onFees, onBuy }) {
     if (open) panel.current?.focus()
   }, [open])
 
-  // Assento com benefício sem titular: fecha o resumo, abre o setor e rola até o formulário do assento
-  const goToPendingHolder = () => {
-    const l = d.pendingHolders[0]
-    if (!l) return
+  // Pendência: fecha o resumo e rola até onde resolver (sem abrir o teclado)
+  const goTo = (l) => {
     setOpen(false)
-    if (order.sessionId !== l.session.id) dispatch({ type: 'session', id: l.session.id })
-    if (order.open !== l.sector.id) dispatch({ type: 'open', id: l.sector.id })
-    setTimeout(() => {
-      const el = document.querySelector(`[data-pending-holder="${l.seat}"]`) || document.getElementById(`item-${l.sector.id}`)
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-      el?.querySelector('input')?.focus({ preventScroll: true })
-    }, 120)
+    goToPending(order, dispatch, l)
   }
-  // Tarifa de assento pendente: fecha o resumo, abre o setor certo e rola até o assento sem tarifa
-  const goToPendingFare = () => {
-    const l = d.lines.find((x) => x.kind === 'fare' && !x.fare)
-    if (!l) return
-    setOpen(false)
-    if (order.sessionId !== l.session.id) dispatch({ type: 'session', id: l.session.id })
-    if (order.open !== l.sector.id) dispatch({ type: 'open', id: l.sector.id })
-    const seat = l.seats[0]
-    if (seat && order.openSeat !== seat) dispatch({ type: 'openSeat', seat })
-    setTimeout(() => {
-      const el = document.querySelector(`[data-pending-fare="${seat}"]`) || document.getElementById(`item-${l.sector.id}`)
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    }, 120)
-  }
+  const goToPendingHolder = () => goTo(d.pendingHolders[0])
+  // Tarifa de assento pendente: fecha o resumo e rola até o assento sem tarifa
+  const goToPendingFare = () => goTo(d.lines.find((x) => x.kind === 'fare' && !x.fare))
   const showHint = !d.canBuy && d.count > 0 && !d.holderPending
   const buy = (
     <div className="flex min-w-0 flex-1 flex-col items-stretch gap-1">
@@ -319,6 +310,7 @@ export function MobileBuyBar({ order, derived: d, dispatch, onFees, onBuy }) {
               order={order}
               derived={d}
               dispatch={dispatch}
+              onGoPending={goTo}
               feesLink={
                 <button type="button" onClick={onFees} className="flex items-center gap-2 self-start text-base font-semibold leading-6 text-brand underline hover:no-underline">
                   <Ico name="info" className="size-4" /> Entenda as taxas

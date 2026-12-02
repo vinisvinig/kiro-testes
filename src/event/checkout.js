@@ -47,6 +47,7 @@ export const initialCheckout = {
   clubDraft: false,
   delivery: null, // 'bilheteria' | 'expressa'
   address: 'a1',
+  pickup: 'p1', // local de retirada (Retirada na bilheteria): ids de EVENT.pickup
   addresses: SAVED_ADDRESSES,
   deliveryDone: false,
   coupons: [], // códigos aplicados, em ordem
@@ -79,9 +80,12 @@ export function checkoutReducer(c, a) {
       return { ...next, step: nextOpen(next) }
     }
     case 'delivery':
-      return { ...c, delivery: a.id, deliveryDone: a.id === 'bilheteria' ? false : c.deliveryDone }
+      // Trocar de modalidade sempre pede a confirmação de novo (endereço ou local de retirada)
+      return { ...c, delivery: a.id, deliveryDone: false }
     case 'address':
       return { ...c, address: a.id }
+    case 'pickup':
+      return { ...c, pickup: a.id }
     case 'addAddress': {
       const id = `n${c.addresses.length + 1}`
       return { ...c, addresses: [...c.addresses, { ...a.address, id }], address: id }

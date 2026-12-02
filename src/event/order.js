@@ -13,8 +13,9 @@ export const initialOrder = {
   seats: {}, // assento marcado: { 'sessão|setor': [{ id: 'A1', fare: null | 'inteira' | ..., holder?: {...} }] }
   openSeat: null, // assento com o seletor de tarifa aberto
   combos: {}, // { 'sessão|combo': { n: 1, seats: ['A1', ...] } }
-  // Titulares dos ingressos com benefício (setor livre): { 'sessão|setor|tarifa': [{ key, label, code, ... }] }.
-  // A quantidade da tarifa é sempre o número de titulares validados. No assento marcado o titular fica no assento.
+  // Titulares dos ingressos com benefício (setor livre): { 'sessão|setor|tarifa': [titular | null] }.
+  // null = ingresso já no pedido, aguardando a validação ("Validação pendente"), igual ao assento marcado.
+  // A quantidade da tarifa é sempre o tamanho da lista. No assento marcado o titular fica no assento.
   holders: {},
   noCourtesy: false, // cortesia automática removida pela pessoa
 }
@@ -30,7 +31,7 @@ const fareById = (sectorId, sessionId, fareId) => faresFor(sectorById(sectorId),
 /** Titulares já usados no pedido (o mesmo código/CPF não vale para 2 ingressos). `except`: assento que está sendo trocado. */
 export function usedHolders(o, except) {
   const used = new Set()
-  for (const list of Object.values(o.holders)) for (const h of list) used.add(h.key)
+  for (const list of Object.values(o.holders)) for (const h of list) if (h) used.add(h.key)
   for (const [k, list] of Object.entries(o.seats)) for (const s of list) if (s.holder && `${k}:${s.id}` !== except) used.add(s.holder.key)
   return used
 }
@@ -67,7 +68,7 @@ export function orderReducer(o, a) {
       const cur = o.qty[k] || {}
       const n = Math.max(0, Math.min(a.n, roomIn(o, a.sector) + (cur[a.fare] || 0)))
       if (fareById(a.sector, o.sessionId, a.fare)?.validator) {
-        // Ingresso com benefício só entra validando o titular (benefitAdd); aqui só sai, do último para o primeiro
+        // Ingresso com benefício entra pelo benefitAdd (pendente); aqui só sai, do último para o primeiro
         if (n >= (cur[a.fare] || 0)) return o
         const hk = `${k}|${a.fare}`
         return { ...o, qty: { ...o.qty, [k]: { ...cur, [a.fare]: n } }, holders: { ...o.holders, [hk]: (o.holders[hk] || []).slice(0, n) } }
@@ -75,12 +76,17 @@ export function orderReducer(o, a) {
       return { ...o, qty: { ...o.qty, [k]: { ...cur, [a.fare]: n } } }
     }
     case 'benefitAdd': {
-      // Setor livre: +1 ingresso com benefício, já com o titular validado
+      // Setor livre: +1 ingresso com benefício, pendente de validação (o titular vem depois, em holderSet)
       const k = keyOf(o.sessionId, a.sector)
       if (roomIn(o, a.sector) <= 0) return o
       const cur = o.qty[k] || {}
       const hk = `${k}|${a.fare}`
-      return { ...o, qty: { ...o.qty, [k]: { ...cur, [a.fare]: (cur[a.fare] || 0) + 1 } }, holders: { ...o.holders, [hk]: [...(o.holders[hk] || []), a.holder] } }
+      return { ...o, qty: { ...o.qty, [k]: { ...cur, [a.fare]: (cur[a.fare] || 0) + 1 } }, holders: { ...o.holders, [hk]: [...(o.holders[hk] || []), a.holder ?? null] } }
+    }
+    case 'holderSet': {
+      // Setor livre: titular validado do ingresso pendente `index`
+      const hk = `${keyOf(o.sessionId, a.sector)}|${a.fare}`
+      return { ...o, holders: { ...o.holders, [hk]: (o.holders[hk] || []).map((h, i) => (i === a.index ? a.holder : h)) } }
     }
     case 'seatHolder': {
       // Assento marcado: titular validado do assento com benefício
@@ -184,7 +190,10 @@ export function deriveOrder(o) {
       if (f.validator) {
         // Um ingresso por titular: cada um vira uma linha, com a identificação do titular
         ;(o.holders[`${k}|${f.id}`] || []).slice(0, n).forEach((h, i) => {
-          lines.push({ key: `${k}:${f.id}:${h.key}`, groupKey: k, kind: 'fare', session, sector, fare: f, qty: 1, tickets: 1, seats: [], amount: f.price, holder: h, holderIndex: i })
+          lines.push({
+            key: `${k}:${f.id}:${i}`, groupKey: k, kind: 'fare', session, sector, fare: f, qty: 1, tickets: 1, seats: [], amount: f.price,
+            holder: h, holderIndex: i, pendingId: `${k}|${f.id}#${i}`,
+          })
         })
         continue
       }
@@ -203,7 +212,7 @@ export function deriveOrder(o) {
       const f = fares.find((x) => x.id === s.fare) || null
       if (f?.validator) {
         // Assento com benefício: linha própria; sem titular validado fica "Validação pendente"
-        lines.push({ key: `${k}:${s.id}`, groupKey: k, kind: 'fare', session, sector, fare: f, qty: 1, tickets: 1, seats: [s.id], amount: f.price, holder: s.holder || null, seat: s.id })
+        lines.push({ key: `${k}:${s.id}`, groupKey: k, kind: 'fare', session, sector, fare: f, qty: 1, tickets: 1, seats: [s.id], amount: f.price, holder: s.holder || null, seat: s.id, pendingId: s.id })
         continue
       }
       const l = fareLine(k, sector, session, f)
@@ -322,7 +331,7 @@ export function deriveOrder(o) {
   const pendingFares = shown.filter((l) => l.kind === 'fare' && !l.fare).reduce((a, l) => a + l.qty, 0)
   const incomplete = lines.filter((l) => l.kind === 'combo' && l.missing > 0)
 
-  // Assentos com benefício ainda sem titular validado (setor livre não tem: lá o ingresso só entra validado)
+  // Ingressos com benefício ainda sem titular validado (setor livre e assento marcado)
   const pendingHolders = lines.filter((l) => l.kind === 'fare' && l.fare?.validator && !l.holder)
 
   let blocker = null
@@ -332,10 +341,10 @@ export function deriveOrder(o) {
     blocker = `Escolha o assento de mais ${l.missing} ${l.missing === 1 ? 'ingresso' : 'ingressos'} no mapa do ${l.combo.name} (${l.sector.name}).`
   } else if (pendingFares) blocker = `Defina a tarifa de ${pendingFares} ${pendingFares === 1 ? 'assento' : 'assentos'}.`
   else if (pendingHolders.length) {
-    const ids = pendingHolders.map((l) => l.seat).join(', ')
-    blocker = `Valide o código do benefício ${pendingHolders.length === 1 ? 'do assento' : 'dos assentos'} ${ids} ou troque a tarifa.`
+    const n = pendingHolders.length
+    blocker = `Valide o código validador ${n === 1 ? 'do ingresso' : `dos ${n} ingressos`} com benefício ou remova ${n === 1 ? 'o ingresso' : 'os ingressos'}.`
   }
-  // Única pendência é a validação de um assento com benefício: no celular o Comprar vira "Pendente" e leva até ele
+  // Única pendência é validar um ingresso com benefício: o Comprar vira "Pendente" (amarelo) e leva até ele
   const holderPending = !!blocker && !incomplete.length && !pendingFares && pendingHolders.length > 0
 
   return {

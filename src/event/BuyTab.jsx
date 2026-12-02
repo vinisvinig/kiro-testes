@@ -428,13 +428,24 @@ function SectorRow({ sector, session, open, onToggle, count }) {
  * ou do assento. Os campos dependem do benefício: Banrisul só o código; Bradesco código, nome, e-mail e CPF.
  * "Validar e adicionar" só põe o ingresso no pedido quando o titular é validado.
  */
-function HolderForm({ validator, used, onValid, onCancel, cancelLabel = 'Cancelar' }) {
+function HolderForm({ validator, used, onValid, autoFocus = false }) {
   const v = VALIDATORS[validator]
   const id = useId()
   const [form, setForm] = useState({})
   const [errors, setErrors] = useState({})
   const first = useRef(null)
-  useEffect(() => first.current?.focus({ preventScroll: true }), [])
+  const box = useRef(null)
+  // Recém-adicionado: no desktop já põe o cursor no campo; no celular só rola até ele (abrir o teclado
+  // sozinho cobria a tela). O teclado abre quando a pessoa toca no campo.
+  useEffect(() => {
+    if (!autoFocus) return
+    const desktop = window.matchMedia('(min-width: 768px)').matches
+    const t = setTimeout(() => {
+      box.current?.scrollIntoView({ behavior: 'smooth', block: desktop ? 'nearest' : 'center' })
+      if (desktop) first.current?.focus({ preventScroll: true })
+    }, 60)
+    return () => clearTimeout(t)
+  }, [autoFocus])
   const set = (f, value) => {
     setForm((x) => ({ ...x, [f]: f === 'cpf' ? maskCpf(value) : value }))
     if (errors[f]) setErrors((e) => ({ ...e, [f]: undefined }))
@@ -457,7 +468,7 @@ function HolderForm({ validator, used, onValid, onCancel, cancelLabel = 'Cancela
     const err = errors[f]
     return (
       <div key={f} className="flex min-w-0 flex-col gap-1.5">
-        <label htmlFor={`${id}-${f}`} className={`font-ui text-sm text-ink-2 ${i === 0 ? 'pr-10 md:pr-0' : ''} ${i === 1 ? 'md:pr-10' : ''}`}>
+        <label htmlFor={`${id}-${f}`} className="font-ui text-sm text-ink-2">
           {cfg.label}
         </label>
         <input
@@ -483,15 +494,7 @@ function HolderForm({ validator, used, onValid, onCancel, cancelLabel = 'Cancela
     )
   }
   return (
-    <form onSubmit={submit} noValidate className="relative rounded-xl border border-line bg-white p-4" aria-label={`Validar ${v.name}`}>
-      <button
-        type="button"
-        onClick={onCancel}
-        aria-label={cancelLabel}
-        className="absolute right-3 top-3 flex size-8 items-center justify-center rounded-full text-ink hover:bg-body-3"
-      >
-        <Ico name="close" className="size-5" />
-      </button>
+    <form ref={box} onSubmit={submit} noValidate className="scroll-mt-28 rounded-xl bg-body-2 p-3 md:p-4" aria-label={`Validar ${v.name}`}>
       {many ? (
         <div className="flex flex-col gap-4">
           <div className="grid gap-4 md:grid-cols-2">{v.fields.map(field)}</div>
@@ -511,6 +514,32 @@ function HolderForm({ validator, used, onValid, onCancel, cancelLabel = 'Cancela
   )
 }
 
+/**
+ * Ingresso com benefício no pedido, aguardando a validação (setor livre). Igual ao assento pendente:
+ * borda amarela, "Validação pendente" e a lixeira para desistir (no lugar do antigo X).
+ */
+function PendingTicket({ id, title, onRemove, children }) {
+  return (
+    <div data-pending-holder={id} className="scroll-mt-28 rounded-xl border border-alert bg-white ring-2 ring-alert/15">
+      <div className="flex items-center gap-3 px-3 py-2.5">
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-ink">{title}</span>
+          <span className="block font-ui text-xs font-semibold text-alert">Validação pendente</span>
+        </span>
+        <button
+          type="button"
+          onClick={onRemove}
+          aria-label={`Remover ${title}`}
+          className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-danger text-danger hover:bg-[#fef2f2]"
+        >
+          <Ico name="trash" className="size-4" />
+        </button>
+      </div>
+      <div className="px-3 pb-3">{children}</div>
+    </div>
+  )
+}
+
 /** Ingresso com benefício já validado: "Ingresso · CPF final 8909". */
 const HolderBadge = ({ holder }) => (
   <p className="flex items-center gap-2 rounded-lg bg-[#f0fdf4] px-3 py-2 font-ui text-xs text-ink-2">
@@ -525,18 +554,21 @@ function FreeBody({ sector, order, dispatch, session }) {
   const k = keyOf(order.sessionId, sector.id)
   const q = order.qty[k] || {}
   const room = roomIn(order, sector.id)
-  // Tarifa com benefício com o formulário do titular aberto (o + abre o formulário em vez de somar)
-  const [adding, setAdding] = useState(null)
-  useEffect(() => setAdding(null), [order.sessionId])
+  // Ingresso pendente recém-adicionado: só ele rola até o campo (os demais já estavam na tela)
+  const [fresh, setFresh] = useState(null)
 
   return (
     <div className="flex flex-col gap-3 rounded-2xl border border-line bg-body-2 p-3 md:p-4">
       {fares.map((f) => {
         const n = q[f.id] || 0
         const holders = f.validator ? (order.holders[`${k}|${f.id}`] || []).slice(0, n) : []
-        const open = adding === f.id
+        // Com um ingresso pendente nesta tarifa, o + espera a validação (um titular por vez)
+        const open = holders.some((h) => !h)
         const change = (v) => {
-          if (f.validator && v > n) return setAdding(f.id)
+          if (f.validator && v > n) {
+            setFresh(`${k}|${f.id}#${n}`)
+            return dispatch({ type: 'benefitAdd', sector: sector.id, fare: f.id })
+          }
           dispatch({ type: 'qty', sector: sector.id, fare: f.id, n: v })
         }
         return (
@@ -554,25 +586,31 @@ function FreeBody({ sector, order, dispatch, session }) {
                   <Fee value={f.price} as="p" />
                 </div>
               </div>
-              {/* Com o formulário aberto, + e − ficam travados até validar ou fechar */}
-              <Stepper label={f.name} value={n} min={open ? n : 0} canAdd={room > 0 && !open} onChange={change} />
+              <Stepper label={f.name} value={n} canAdd={room > 0 && !open} onChange={change} />
             </div>
-            {(holders.length > 0 || open) && (
+            {holders.length > 0 && (
               <div className="flex flex-col gap-2 px-3 pb-3 md:px-4 md:pb-4">
-                {holders.map((h) => (
-                  <HolderBadge key={h.key} holder={h} />
-                ))}
-                {open && (
-                  <HolderForm
-                    validator={f.validator}
-                    used={usedHolders(order)}
-                    onCancel={() => setAdding(null)}
-                    cancelLabel="Fechar sem adicionar"
-                    onValid={(holder) => {
-                      dispatch({ type: 'benefitAdd', sector: sector.id, fare: f.id, holder })
-                      setAdding(null)
-                    }}
-                  />
+                {holders.map((h, i) =>
+                  h ? (
+                    <HolderBadge key={h.key} holder={h} />
+                  ) : (
+                    <PendingTicket
+                      key={`p${i}`}
+                      id={`${k}|${f.id}#${i}`}
+                      title={`${i + 1}º ingresso · ${f.name}`}
+                      onRemove={() => dispatch({ type: 'removeLine', key: k, fare: f.id, holder: i })}
+                    >
+                      <HolderForm
+                        validator={f.validator}
+                        used={usedHolders(order)}
+                        autoFocus={fresh === `${k}|${f.id}#${i}`}
+                        onValid={(holder) => {
+                          dispatch({ type: 'holderSet', sector: sector.id, fare: f.id, index: i, holder })
+                          setFresh(null)
+                        }}
+                      />
+                    </PendingTicket>
+                  ),
                 )}
               </div>
             )}
@@ -881,8 +919,6 @@ function SeatFirstBody({ sector, order, dispatch, session }) {
                           <HolderForm
                             validator={f.validator}
                             used={usedHolders(order, `${k}:${s.id}`)}
-                            cancelLabel={`Remover o assento ${s.id}`}
-                            onCancel={() => toggle(s.id)}
                             onValid={(holder) => dispatch({ type: 'seatHolder', sector: sector.id, seat: s.id, holder })}
                           />
                         )}
@@ -940,6 +976,14 @@ function SeatBody({ sector, order, dispatch, session }) {
   const toggle = (seat) => dispatch({ type: 'seat', sector: sector.id, seat })
   const fareOf = (id) => fares.find((f) => f.id === mine.find((s) => s.id === id)?.fare)
   const ready = mine.filter((s) => !(fareOf(s.id)?.validator && !s.holder)).length
+  // Assentos que acabaram de ficar pendentes nesta renderização: só eles rolam até o campo do código
+  const seen = useRef(null)
+  const freshSeats = useRef(new Set())
+  const pendingNow = mine.filter((s) => fareOf(s.id)?.validator && !s.holder).map((s) => s.id)
+  if (seen.current) freshSeats.current = new Set(pendingNow.filter((id) => !seen.current.includes(id)))
+  useEffect(() => {
+    seen.current = pendingNow
+  })
 
   const fareFor = Object.assign((id) => {
     const f = fareOf(id)
@@ -984,16 +1028,14 @@ function SeatBody({ sector, order, dispatch, session }) {
                         </span>
                         {pending && <span className="block font-ui text-xs font-semibold text-alert">Validação pendente</span>}
                       </span>
-                      {!pending && (
-                        <button
-                          type="button"
-                          onClick={() => toggle(s.id)}
-                          aria-label={`Remover assento ${s.id}`}
-                          className="flex size-8 items-center justify-center rounded-lg border border-danger text-danger hover:bg-[#fef2f2]"
-                        >
-                          <Ico name="trash" className="size-4" />
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => toggle(s.id)}
+                        aria-label={`Remover assento ${s.id}`}
+                        className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-danger text-danger hover:bg-[#fef2f2]"
+                      >
+                        <Ico name="trash" className="size-4" />
+                      </button>
                     </div>
                     {f?.validator && (
                       <div className="px-3 pb-3">
@@ -1003,8 +1045,7 @@ function SeatBody({ sector, order, dispatch, session }) {
                           <HolderForm
                             validator={f.validator}
                             used={usedHolders(order, `${k}:${s.id}`)}
-                            cancelLabel={`Remover o assento ${s.id}`}
-                            onCancel={() => toggle(s.id)}
+                            autoFocus={freshSeats.current.has(s.id)}
                             onValid={(holder) => dispatch({ type: 'seatHolder', sector: sector.id, seat: s.id, holder })}
                           />
                         )}

@@ -112,6 +112,7 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
       insurance: !!c.insurance,
       club: !!c.club,
       delivery: c.delivery,
+      pickup: c.delivery === 'bilheteria' ? (EVENT.pickup || []).find((p) => p.id === c.pickup) : null,
       tickets: order.count,
     })
 
@@ -751,12 +752,12 @@ function DeliveryStep({ c, dispatch, alert, warn = false }) {
   const chosen = DELIVERY.find((d) => d.id === c.delivery)
   const express = c.delivery === 'expressa'
   const addr = c.addresses.find((a) => a.id === c.address)
+  // Retirada: igual à entrega expressa, a pessoa escolhe onde retirar (bilheteria do local ou ponto de retirada)
+  const pickupMode = c.delivery === 'bilheteria'
+  const points = EVENT.pickup || []
+  const point = points.find((p) => p.id === c.pickup)
 
-  const pick = (id) => {
-    dispatch({ type: 'delivery', id })
-    // Retirada não pede mais nada: a etapa conclui na hora.
-    if (id === 'bilheteria') dispatch({ type: 'confirmDelivery' })
-  }
+  const pick = (id) => dispatch({ type: 'delivery', id })
 
   return (
     <StepShell
@@ -765,10 +766,10 @@ function DeliveryStep({ c, dispatch, alert, warn = false }) {
       warn={warn}
       state={stateOf(c, 'entrega', c.deliveryDone)}
       icon="truck"
-      title={c.step === 'entrega' ? (express ? 'Para onde enviamos?' : 'Escolha a modalidade de entrega') : 'Entrega'}
+      title={c.step === 'entrega' ? (express ? 'Para onde enviamos?' : pickupMode ? 'Onde você vai retirar?' : 'Escolha a modalidade de entrega') : 'Entrega'}
       // Subtítulo só depois de escolher: mostra a modalidade escolhida (antes não havia nada a dizer)
       subtitle={c.step === 'entrega' && chosen ? chosen.name : undefined}
-      summary={chosen ? `${chosen.name} · ${chosen.price ? brl(chosen.price) : 'Grátis'}${express && addr ? ` · ${addr.street}` : ''}` : ''}
+      summary={chosen ? `${chosen.name} · ${chosen.price ? brl(chosen.price) : 'Grátis'}${express && addr ? ` · ${addr.street}` : ''}${pickupMode && point ? ` · ${point.name}` : ''}` : ''}
       onEdit={() => dispatch({ type: 'edit', step: 'entrega' })}
     >
       <p className="font-ui text-xs text-ink-2">As modalidades disponíveis dependem do evento.</p>
@@ -792,6 +793,40 @@ function DeliveryStep({ c, dispatch, alert, warn = false }) {
           )
         })}
       </div>
+
+      {pickupMode && (
+        <>
+          <fieldset className="mt-4 rounded-2xl border border-line bg-body-2 p-4">
+            <legend className="sr-only">Local de retirada</legend>
+            <p className="text-sm font-semibold text-ink" aria-hidden>
+              Local de retirada
+            </p>
+            <p className="mt-1 font-ui text-xs text-ink-2">Leve um documento oficial com foto. A retirada é feita pelo titular da compra.</p>
+            <div className="mt-4 flex flex-col gap-3">
+              {points.map((p) => {
+                const on = c.pickup === p.id
+                return (
+                  <label key={p.id} className={`flex cursor-pointer items-center gap-4 rounded-2xl border bg-white px-4 py-4 ${on ? 'border-brand ring-1 ring-brand' : 'border-line hover:border-ink-4'}`}>
+                    <input type="radio" name="retirada" checked={on} onChange={() => dispatch({ type: 'pickup', id: p.id })} className="size-4 shrink-0 accent-brand" />
+                    <span className="min-w-0">
+                      {p.main && <span className="block font-ui text-[11px] text-brand">Local do evento</span>}
+                      <span className="block text-sm font-semibold text-ink">{p.name}</span>
+                      <span className="mt-1 block font-ui text-xs text-ink-2">
+                        {p.street} · {p.detail}
+                      </span>
+                    </span>
+                  </label>
+                )
+              })}
+            </div>
+          </fieldset>
+          <div className="mt-5 flex justify-end">
+            <PrimaryButton disabled={!point} onClick={() => dispatch({ type: 'confirmDelivery' })}>
+              Confirmar local de retirada
+            </PrimaryButton>
+          </div>
+        </>
+      )}
 
       {express && (
         <>

@@ -244,6 +244,11 @@ export const EVENT = {
     address: 'Praça Roberto Gomes Pedrosa, 1, Morumbi, São Paulo, SP, CEP 05653-070',
     tip: 'A estação de metrô mais próxima é São Paulo–Morumbi, da Linha 4-Amarela. Programe a chegada considerando o trânsito e a abertura dos portões.',
   },
+  /** Locais de retirada dos ingressos físicos (modalidade "Retirada na bilheteria") */
+  pickup: [
+    { id: 'p1', main: true, name: 'Bilheteria oficial · Estádio MorumBIS', street: 'Praça Roberto Gomes Pedrosa, 1', detail: 'Morumbi · São Paulo/SP · Nos dias de evento, a partir das 10h' },
+    { id: 'p2', name: 'Ponto de retirada Uhuu · Shopping Eldorado', street: 'Av. Rebouças, 3970', detail: 'Pinheiros · São Paulo/SP · Seg. a sáb., das 10h às 22h' },
+  ],
   faq: [
     {
       q: 'Política de meia-entrada e documentação',
@@ -319,6 +324,10 @@ const GUNS = {
     address: 'Av. Antônio Abrahão Caram, 1001, Pampulha, Belo Horizonte, MG, CEP 31275-000',
     tip: 'O Mineirão fica na região da Pampulha. Há linhas de ônibus especiais nos dias de show; programe a chegada considerando o trânsito e a abertura dos portões.',
   },
+  pickup: [
+    { id: 'p1', main: true, name: 'Bilheteria oficial · Mineirão', street: 'Av. Antônio Abrahão Caram, 1001', detail: 'Pampulha · Belo Horizonte/MG · Nos dias de show, a partir das 10h' },
+    { id: 'p2', name: 'Ponto de retirada Uhuu · BH Shopping', street: 'Rodovia BR-356, 3049', detail: 'Belvedere · Belo Horizonte/MG · Seg. a sáb., das 10h às 22h' },
+  ],
   faq: [
     BASE_EVENT.faq[0],
     BASE_EVENT.faq[1],
@@ -396,6 +405,10 @@ const KIM = {
     address: 'Av. Osvaldo Aranha, 685, Bom Fim, Porto Alegre, RS, CEP 90035-191',
     tip: 'O auditório fica dentro do Parque Farroupilha (Redenção). Várias linhas de ônibus passam pela Av. Osvaldo Aranha; programe a chegada considerando o trânsito e a abertura dos portões.',
   },
+  pickup: [
+    { id: 'p1', main: true, name: 'Bilheteria oficial · Auditório Araújo Vianna', street: 'Av. Osvaldo Aranha, 685', detail: 'Bom Fim · Porto Alegre/RS · Nos dias de show, a partir das 14h' },
+    { id: 'p2', name: 'Ponto de retirada Uhuu · Shopping Praia de Belas', street: 'Av. Praia de Belas, 1181', detail: 'Praia de Belas · Porto Alegre/RS · Seg. a sáb., das 10h às 22h' },
+  ],
   faq: [
     BASE_EVENT.faq[0],
     BASE_EVENT.faq[1],
