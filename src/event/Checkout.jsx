@@ -773,30 +773,32 @@ function DeliveryStep({ c, dispatch, alert, warn = false }) {
       onEdit={() => dispatch({ type: 'edit', step: 'entrega' })}
     >
       <p className="font-ui text-xs text-ink-2">As modalidades disponíveis dependem do evento.</p>
-      <div className="mt-4 grid gap-4 sm:grid-cols-2" role="radiogroup" aria-label="Modalidade de entrega">
-        {DELIVERY.map((d) => {
-          const on = c.delivery === d.id
-          return (
-            <button
-              key={d.id}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              onClick={() => pick(d.id)}
-              className={`flex flex-col items-start rounded-2xl border bg-white p-4 text-left transition ${on ? 'border-brand ring-1 ring-brand' : 'border-line hover:border-ink-4'}`}
-            >
-              <Ico name={d.icon} className={`size-6 ${on ? 'text-brand' : 'text-ink'}`} />
-              <span className="mt-3 text-base font-semibold text-ink">{d.name}</span>
-              <span className="mt-1 font-ui text-xs text-ink-3">{d.desc}</span>
-              <span className="mt-3 font-ui text-xs font-bold uppercase text-brand">{d.price ? brl(d.price) : 'Grátis'}</span>
-            </button>
-          )
-        })}
-      </div>
-
+      {/* Celular (1 coluna): o painel (local de retirada / endereço) fica logo abaixo do cartão escolhido.
+          Desktop (2 colunas): os dois cartões lado a lado e o painel embaixo, ocupando a largura toda. */}
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div className="contents" role="radiogroup" aria-label="Modalidade de entrega">
+          {DELIVERY.map((d) => {
+            const on = c.delivery === d.id
+            return (
+              <button
+                key={d.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => pick(d.id)}
+                className={`${d.id === 'bilheteria' ? 'order-1' : 'order-3'} flex flex-col items-start rounded-2xl border bg-white p-4 text-left transition sm:order-1 ${on ? 'border-brand ring-1 ring-brand' : 'border-line hover:border-ink-4'}`}
+              >
+                <Ico name={d.icon} className={`size-6 ${on ? 'text-brand' : 'text-ink'}`} />
+                <span className="mt-3 text-base font-semibold text-ink">{d.name}</span>
+                <span className="mt-1 font-ui text-xs text-ink-3">{d.desc}</span>
+                <span className="mt-3 font-ui text-xs font-bold uppercase text-brand">{d.price ? brl(d.price) : 'Grátis'}</span>
+              </button>
+            )
+          })}
+        </div>
       {pickupMode && (
-        <>
-          <fieldset className="mt-4 rounded-2xl border border-line bg-body-2 p-4">
+        <div className="order-2 sm:order-2 sm:col-span-2">
+          <fieldset className="rounded-2xl border border-line bg-body-2 p-4">
             <legend className="sr-only">Local de retirada</legend>
             <p className="text-sm font-semibold text-ink" aria-hidden>
               Local de retirada
@@ -825,12 +827,12 @@ function DeliveryStep({ c, dispatch, alert, warn = false }) {
               Confirmar local de retirada
             </PrimaryButton>
           </div>
-        </>
+        </div>
       )}
 
       {express && (
-        <>
-          <fieldset className="mt-4 rounded-2xl border border-line bg-body-2 p-4">
+        <div className="order-4 sm:order-2 sm:col-span-2">
+          <fieldset className="rounded-2xl border border-line bg-body-2 p-4">
             <legend className="sr-only">Endereço de entrega</legend>
             <p className="text-sm font-semibold text-ink" aria-hidden>
               Endereço de entrega
@@ -872,8 +874,10 @@ function DeliveryStep({ c, dispatch, alert, warn = false }) {
             </PrimaryButton>
           </div>
           <DuplicateAddressDialog open={duplicate} onClose={() => setDuplicate(false)} />
-        </>
+        </div>
       )}
+      </div>
+
     </StepShell>
   )
 }
