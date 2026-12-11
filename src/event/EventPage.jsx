@@ -297,14 +297,32 @@ function About() {
         ))}
       </div>
       <ul className="mt-6 grid gap-3 sm:grid-cols-2 md:grid-cols-3 md:gap-4">
-        {a.credits.map(([k, v, d]) => (
-          // Figma 9720:324216 / 8515:120880: fundo claro, sem borda
-          <li key={k} className="flex min-h-[92px] flex-col gap-[5px] rounded-lg bg-body p-[14px]">
-            <p className="text-xs font-semibold uppercase leading-4 text-combo">{k}</p>
-            <p className="text-[13px] font-semibold leading-tight text-ink">{v}</p>
-            {d && <p className="text-xs leading-4 text-ink-2">{d}</p>}
-          </li>
-        ))}
+        {a.credits.map(([k, v, d]) =>
+          // Pedido de 10/12: o card "Local" leva até o bloco do local (mapa) mais abaixo na página
+          k === 'Local' ? (
+            <li key={k}>
+              <a
+                href="#sec-local"
+                onClick={(e) => (e.preventDefault(), document.getElementById('sec-local')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))}
+                className="group flex h-full min-h-[92px] flex-col gap-[5px] rounded-lg bg-body p-[14px] ring-brand transition hover:ring-1"
+              >
+                <p className="text-xs font-semibold uppercase leading-4 text-combo">{k}</p>
+                <p className="text-[13px] font-semibold leading-tight text-ink">{v}</p>
+                {d && <p className="text-xs leading-4 text-ink-2">{d}</p>}
+                <span className="mt-auto flex items-center gap-1 pt-1 text-xs font-semibold text-brand underline underline-offset-2 group-hover:no-underline">
+                  <Ico name="pin" className="size-3.5" /> Ver no mapa
+                </span>
+              </a>
+            </li>
+          ) : (
+            // Figma 9720:324216 / 8515:120880: fundo claro, sem borda
+            <li key={k} className="flex min-h-[92px] flex-col gap-[5px] rounded-lg bg-body p-[14px]">
+              <p className="text-xs font-semibold uppercase leading-4 text-combo">{k}</p>
+              <p className="text-[13px] font-semibold leading-tight text-ink">{v}</p>
+              {d && <p className="text-xs leading-4 text-ink-2">{d}</p>}
+            </li>
+          ),
+        )}
       </ul>
     </Card>
   )
@@ -739,15 +757,6 @@ function BuyCard({ onBuy, onFees }) {
         <Ico name="calendar" className="size-6 text-ink" />
         {EVENT.rangeLabel}
       </p>
-      {/* Pedido de 10/12: o local leva até o bloco do mapa (Local do espetáculo) */}
-      <a
-        href="#sec-local"
-        onClick={(e) => (e.preventDefault(), document.getElementById('sec-local')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))}
-        className="mt-3 flex items-center gap-3 text-sm font-semibold leading-5 text-ink underline decoration-line underline-offset-4 hover:decoration-ink"
-      >
-        <Ico name="pin" className="size-6 text-ink" />
-        {EVENT.venue.name}
-      </a>
       <div className="mt-6 border-t border-line pt-6">
         <p className="text-sm leading-5 text-ink-2">Ingressos a partir de</p>
         <p className="text-2xl font-bold text-ink">{brl(from)}</p>

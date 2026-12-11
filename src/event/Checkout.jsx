@@ -55,6 +55,13 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
     setWarnDelivery(true)
     scrollToId('etapa-entrega')
   }
+  // Seguro (pedido de 11/12): a pessoa precisa escolher "sim" ou "não"; sem escolha, o card fica amarelo e a página rola até ele
+  const [warnInsurance, setWarnInsurance] = useState(false)
+  const askInsurance = () => {
+    setWarnInsurance(true)
+    scrollToId('etapa-seguro')
+  }
+  useEffect(() => setWarnInsurance(false), [c.insuranceChoice])
   // Mesmo alerta amarelo para o pagamento: tocou em "Pagar" no Resumo sem escolher Pix/cartão (ou com o cartão incompleto)
   const [warnPayment, setWarnPayment] = useState(false)
   const cardValid = Object.keys(cardErrors(card)).length === 0
@@ -76,6 +83,7 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
 
   /** "Pagar" no fim do Resumo (celular): se falta algo, sinaliza em amarelo a etapa pendente e rola até ela. */
   const payFromSummary = () => {
+    if (!c.insuranceChoice) return askInsurance()
     if (!c.deliveryDone) return lockedPayment()
     if (c.method === 'cartao') setCardTouched({ number: true, name: true, expiry: true, cvv: true })
     setConfirmed(false)
@@ -83,7 +91,9 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
     scrollToId('etapa-pagamento')
   }
   // Mensagem amarela abaixo do botão, enquanto a pendência sinalizada não for resolvida
-  const summaryWarn = warnDelivery
+  const summaryWarn = warnInsurance
+    ? 'Escolha se quer proteger seus ingressos para continuar.'
+    : warnDelivery
     ? 'Selecione uma modalidade de entrega para continuar.'
     : warnPayment
       ? c.method === 'cartao'
@@ -93,6 +103,7 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
 
   /** Comprar (barra do celular): finaliza se estiver tudo pronto; senão sinaliza e rola até a pendência. */
   const buyMobile = () => {
+    if (!c.insuranceChoice) return askInsurance()
     if (ready) return confirm() // termos e botão final ficam no Resumo, no fim da página
     const step = c.step || 'pagamento'
     if (step === 'pagamento' && c.method === 'cartao') setCardTouched({ number: true, name: true, expiry: true, cvv: true })
@@ -122,6 +133,7 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
     })
 
   const pay = (method, card) => {
+    if (!c.insuranceChoice) return askInsurance()
     setStatus('processing')
     setTimeout(() => {
       // Teste com usuários: o cartão 7777 7777 7777 7777 simula pagamento recusado (qualquer validade, CVV e nome).
@@ -149,6 +161,7 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
   }
 
   const genPix = () => {
+    if (!c.insuranceChoice) return askInsurance()
     setPix('generating') // a tela do Pix rola para o topo ao abrir (useScrollTopOnMount)
     setTimeout(() => setPix({ code: pixCode(t.total), deadline: Date.now() + PIX_SECONDS * 1000 }), 1400)
   }
@@ -184,7 +197,7 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
             <ReserveTimer remaining={remaining} className="lg:hidden" />
             {/* Seguro e Clube Planeta num bloco só, com interruptor (Figma 10493:209144) */}
             <ServicesBlock>
-              <InsuranceStep c={c} t={t} dispatch={dispatch} />
+              <InsuranceStep c={c} t={t} dispatch={dispatch} warn={warnInsurance} />
               <ClubStep c={c} t={t} order={order} dispatch={dispatch} />
             </ServicesBlock>
             <DeliveryStep c={c} dispatch={dispatch} alert={alertStep === 'entrega'} warn={warnDelivery} />
@@ -237,13 +250,19 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
             </div>
           </div>
 
-          <aside className="flex flex-col gap-4 lg:sticky lg:top-24 lg:self-start">
-            {/* Mesmo card mesclado do celular, com o tempo da reserva no topo (Figma 10635:226072 "Seus ingressos") */}
+          {/* Resumo fixo na lateral, com rolagem própria para chegar ao cupom (pedido de 11/12) */}
+          <aside className="flex flex-col gap-4 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain lg:rounded-[32px]">
+            {/* Mesmo card mesclado do celular, com o tempo da reserva no topo (Figma 10635:226072 "Seus ingressos"); cupom dentro do card */}
             <div className="hidden lg:block">
-              <MobileOrderCard id={SUMMARY_ID} t={t} order={order} remaining={remaining} onRemoveCourtesy={removeCourtesy} onRemoveLine={removeLine} />
-            </div>
-            <div className="hidden lg:block">
-              <Coupons c={c} t={t} order={order} dispatch={dispatch} />
+              <MobileOrderCard
+                id={SUMMARY_ID}
+                t={t}
+                order={order}
+                remaining={remaining}
+                onRemoveCourtesy={removeCourtesy}
+                onRemoveLine={removeLine}
+                coupon={<Coupons c={c} t={t} order={order} dispatch={dispatch} embedded />}
+              />
             </div>
           </aside>
         </div>
@@ -639,7 +658,7 @@ const INSURANCE_COVERS = ['Doença grave', 'Internação hospitalar', 'Morte aci
 // Pedido do CEO (10/12): mais comercial e com uma decisão clara (sim ou não), na mesma página e sem pop-up,
 // no estilo do Mercado Pago. Benefícios e condições ficam recolhidos.
 const BLUE = '#2563eb'
-function InsuranceStep({ c, t, dispatch }) {
+function InsuranceStep({ c, t, dispatch, warn = false }) {
   const [info, setInfo] = useState(false)
   const [open, setOpen] = useState(false)
   const choice = c.insuranceChoice
@@ -660,7 +679,11 @@ function InsuranceStep({ c, t, dispatch }) {
     )
   }
   return (
-    <div id="etapa-seguro" className="scroll-mt-24 rounded-2xl border p-4 md:px-6" style={{ borderColor: BLUE, backgroundColor: '#f5f9ff' }}>
+    <div
+      id="etapa-seguro"
+      className={`scroll-mt-24 rounded-2xl border p-4 md:px-6 ${warn ? 'border-2 !border-alert' : ''}`}
+      style={{ borderColor: BLUE, backgroundColor: '#f5f9ff' }}
+    >
       <div className="flex items-start gap-3 md:gap-4">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white" style={{ color: BLUE }}>
           <Ico name="shield" className="size-[18px]" />
@@ -681,6 +704,11 @@ function InsuranceStep({ c, t, dispatch }) {
         )}
         {opt('nao', 'Não, seguir sem proteção', 'Se eu não puder ir, perco o valor pago.')}
       </div>
+      {warn && (
+        <p role="alert" className="mt-3 flex items-start gap-2 font-ui text-sm font-semibold leading-5 text-alert">
+          <Ico name="error" className="mt-0.5 size-4 shrink-0" /> Escolha uma opção para continuar: proteger ou seguir sem proteção.
+        </p>
+      )}
       <button
         type="button"
         onClick={() => setOpen(!open)}
@@ -1341,7 +1369,7 @@ function MobileOrderCard({ t, order, onRemoveCourtesy, onRemoveLine = null, rema
       </ul>
       <SummaryRows t={t} order={order} />
       {/* Pedido do diretor (10/12): total a pagar em destaque */}
-      <div className="rounded-2xl bg-brand-0 px-4 py-3">
+      <div className="border-t border-line pt-4">
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-lg font-bold leading-tight text-ink">Total a pagar</span>
           <span className="text-[28px] font-bold leading-none text-brand">{brl(t.payTotal)}</span>

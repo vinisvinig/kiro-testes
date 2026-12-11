@@ -70,7 +70,7 @@ function SummaryDetails({ order, derived: d, dispatch, feesLink, onGoPending, ch
       </div>
 
       {/* Cupom já na seleção; na finalização ele continua, reforçando o uso */}
-      {checkout && !empty && <Coupons c={checkout} t={cp.t} order={d} dispatch={checkoutDispatch} embedded collapsible />}
+      {checkout && !empty && <Coupons c={checkout} t={cp.t} order={d} dispatch={checkoutDispatch} embedded />}
 
       <dl className="flex flex-col gap-1.5 border-t border-line pt-4 font-ui text-xs text-ink-2">
         <Row label="Ingressos" value={empty ? 'R$ -' : brl(d.gross)} />
@@ -90,12 +90,12 @@ function SummaryDetails({ order, derived: d, dispatch, feesLink, onGoPending, ch
       {feesLink}
 
       {/* Pedido de 10/12: total a pagar em destaque (caixa rosa clara) */}
-      <div className="rounded-2xl bg-brand-0 px-4 py-3">
+      <div className="border-t border-line pt-4">
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-base font-bold text-ink">Total a pagar</span>
           <span className="text-[28px] font-bold leading-none text-brand">{brl(cp.total)}</span>
         </div>
-        <p className="mt-1 font-ui text-xs text-ink-2">{empty ? 'À vista' : `À vista, ou até 3x de ${brl(cp.installment)} no cartão`}</p>
+        <p className="mt-1 font-ui text-xs text-ink-3">{empty ? 'À vista' : `À vista, ou até 3x de ${brl(cp.installment)} no cartão`}</p>
       </div>
     </>
   )
