@@ -150,6 +150,8 @@ export default function EventPage({ slug, search }) {
             onFees={() => setFees(true)}
             onBuy={buy}
             remaining={deadline ? remaining : null}
+            checkout={checkout}
+            checkoutDispatch={dispatchCheckout}
           />
         )}
       </div>
@@ -737,12 +739,24 @@ function BuyCard({ onBuy, onFees }) {
         <Ico name="calendar" className="size-6 text-ink" />
         {EVENT.rangeLabel}
       </p>
+      {/* Pedido de 10/12: o local leva até o bloco do mapa (Local do espetáculo) */}
+      <a
+        href="#sec-local"
+        onClick={(e) => (e.preventDefault(), document.getElementById('sec-local')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))}
+        className="mt-3 flex items-center gap-3 text-sm font-semibold leading-5 text-ink underline decoration-line underline-offset-4 hover:decoration-ink"
+      >
+        <Ico name="pin" className="size-6 text-ink" />
+        {EVENT.venue.name}
+      </a>
       <div className="mt-6 border-t border-line pt-6">
         <p className="text-sm leading-5 text-ink-2">Ingressos a partir de</p>
         <p className="text-2xl font-bold text-ink">{brl(from)}</p>
         <p className="text-sm leading-5 text-ink-3">+ taxa de serviço a partir de {brl(fee)}</p>
-        <p className="mt-4 text-sm font-semibold leading-5 text-ink-2">Total à vista {brl(total)}</p>
-        <p className="mt-1 text-xs leading-4 text-ink-3">Ou 3x de {brl((total * 1.03) / 3)}, total {brl(total * 1.03)}</p>
+        {/* Pedido de 10/12: a parcela ganha destaque (com juros vende melhor) */}
+        <p className="mt-4 inline-flex rounded-lg bg-brand-0 px-3 py-1.5 text-lg font-bold leading-6 text-brand">ou 3x de {brl((total * 1.03) / 3)}</p>
+        <p className="mt-1.5 text-xs leading-4 text-ink-3">
+          No cartão, com juros (total {brl(total * 1.03)}). À vista: {brl(total)}
+        </p>
         <button type="button" onClick={onFees} className="mt-3 flex items-center gap-1.5 font-ui text-xs font-semibold text-brand underline hover:no-underline">
           <Ico name="info" className="size-4" /> Entenda as taxas
         </button>

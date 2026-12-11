@@ -8,6 +8,7 @@ import {
   COMBOS,
   COMBO_LIMIT,
   EVENT,
+  SECTOR_GROUPS,
   HOLDER_FIELDS,
   SECTORS,
   SECTOR_LIMIT,
@@ -16,6 +17,7 @@ import {
   SESSIONS,
   VALIDATORS,
   checkHolder,
+  comboDetail,
   comboItemsLabel,
   lotLabel,
   comboPrice,
@@ -25,7 +27,7 @@ import {
   occupiedFor,
 } from './eventData.js'
 import { deriveOrder, keyOf, roomIn, takenElsewhere, usedHolders } from './order.js'
-import { Badge, Card, CardTitle, Collapse, CourtesyHint, Eyebrow, Ico, InfoBanner, MapDialog, Note, Stepper, VenueMap, brl } from './parts.jsx'
+import { Badge, Card, CardTitle, Collapse, CourtesyHint, Dialog, Eyebrow, Ico, InfoBanner, MapDialog, Note, Stepper, VenueMap, brl } from './parts.jsx'
 import { OrderSummary, MobileBuyBar } from './OrderSummary.jsx'
 import { useDragScroll } from '../components/home/ui.jsx'
 
@@ -42,7 +44,7 @@ const Fee = ({ value, from = false, as: Tag = 'span', className = '' }) => (
 
 const MAP_ID = 'mapa-evento'
 
-export default function BuyTab({ order, dispatch, derived, session, onFees, onBuy, remaining = null }) {
+export default function BuyTab({ order, dispatch, derived, session, onFees, onBuy, remaining = null, checkout = null, checkoutDispatch = null }) {
   const listRef = useRef(null)
 
   const modalityRef = useRef(null)
@@ -121,12 +123,12 @@ export default function BuyTab({ order, dispatch, derived, session, onFees, onBu
         </div>
 
         <aside ref={asideRef} style={{ top: asideTop }} className="hidden lg:sticky lg:flex lg:flex-col lg:gap-8 lg:self-start">
-          <OrderSummary order={order} derived={derived} dispatch={dispatch} onFees={onFees} onBuy={onBuy} remaining={remaining} />
+          <OrderSummary order={order} derived={derived} dispatch={dispatch} onFees={onFees} onBuy={onBuy} remaining={remaining} checkout={checkout} checkoutDispatch={checkoutDispatch} />
           {mapAside && <VenueMap compact />}
         </aside>
       </div>
       <MapDialog open={mapOpen} onClose={() => setMapOpen(false)} />
-      {order.sessionId && <MobileBuyBar order={order} derived={derived} dispatch={dispatch} onFees={onFees} onBuy={onBuy} />}
+      {order.sessionId && <MobileBuyBar order={order} derived={derived} dispatch={dispatch} onFees={onFees} onBuy={onBuy} checkout={checkout} checkoutDispatch={checkoutDispatch} />}
     </div>
   )
 }
@@ -190,10 +192,11 @@ function SessionPicker({ selected, counts, onPick }) {
                 {s.kind === 'passaporte' ? (
                   <span className={`rounded px-1.5 py-0.5 font-ui text-[10px] font-medium leading-3 ${active ? 'bg-white text-brand' : 'bg-brand text-white'}`}>Passaporte</span>
                 ) : (
-                  <span className={`font-ui text-[10px] font-medium uppercase leading-4 ${active ? 'text-white' : 'text-ink-2'}`}>{s.dow}</span>
+                  <span className={`font-ui text-xs font-medium leading-4 ${active ? 'text-white' : 'text-ink-2'}`}>{s.dow}</span>
                 )}
-                <span className="mt-1 text-sm font-semibold leading-5">{s.label}</span>
-                <span className={`text-lg font-bold leading-6 ${active ? 'text-white' : s.soldOut ? 'text-ink-3' : 'text-brand'}`}>{s.soldOut ? 'Esgotado' : s.time}</span>
+                {/* Pedido de 10/12: o dia tem mais destaque que o horário */}
+                <span className={`mt-0.5 text-lg font-bold leading-6 ${active ? 'text-white' : s.soldOut ? 'text-ink-3' : 'text-ink'}`}>{s.label}</span>
+                <span className={`font-ui text-sm font-medium leading-5 ${active ? 'text-white' : s.soldOut ? 'text-ink-3' : 'text-brand'}`}>{s.soldOut ? 'Esgotado' : s.time}</span>
                 {n > 0 && (
                   <span className={`mt-0.5 rounded-full px-1.5 font-ui text-[10px] font-semibold leading-4 ${active ? 'bg-white text-brand' : 'bg-brand-0 text-brand'}`}>{n} no pedido</span>
                 )}
@@ -263,10 +266,10 @@ function ModalityPicker({ session, selected, onPick }) {
   const individualFrom = Math.min(...open.map((s) => minFare(s, session)))
   // Figma 10376:152167: Ingresso só com título e preço; Combo com chamada e selo "Até 50% OFF" no lugar do preço
   // (os combos do protótipo dão 60% a 80% de desconto sobre 5 inteiras, então "até 50%" é verdadeiro).
-  // Ingresso primeiro, Pacote de ingressos em segundo
+  // Ingressos individuais primeiro, Ingressos em grupo em segundo (nomes pedidos em 10/12)
   const opts = [
-    { id: 'individual', title: 'Ingresso', from: individualFrom, icon: 'ticket', on: 'bg-brand', iconIdle: 'bg-brand-0 text-brand', iconOn: 'bg-brand-0 text-brand' },
-    { id: 'combo', title: 'Pacote de ingressos', desc: 'Garante vantagens especiais', off: 50, tag: 'Limitado', icon: 'ticketStar', on: 'bg-combo', iconIdle: 'bg-combo-0 text-combo', iconOn: 'bg-combo-0 text-combo' },
+    { id: 'individual', title: 'Ingressos individuais', from: individualFrom, icon: 'ticket', on: 'bg-brand', iconIdle: 'bg-brand-0 text-brand', iconOn: 'bg-brand-0 text-brand' },
+    { id: 'combo', title: 'Ingressos em grupo', desc: 'Garante vantagens especiais', off: 50, tag: 'Limitado', icon: 'ticketStar', on: 'bg-combo', iconIdle: 'bg-combo-0 text-combo', iconOn: 'bg-combo-0 text-combo' },
   ]
   return (
     <Card className="modalidades">
@@ -339,6 +342,25 @@ const MapButton = ({ onClick }) => (
 /* Setores (ingresso individual): "Escolha onde você quer ficar"       */
 /* ------------------------------------------------------------------ */
 function Sectors({ order, dispatch, session, onMap, progress = null }) {
+  // Ícone de informação: o que cada setor tem e cobre (pedido do diretor em 10/12)
+  const [info, setInfo] = useState(null)
+  const countOf = (s) => {
+    const k = keyOf(order.sessionId, s.id)
+    return s.kind === 'assento' ? (order.seats[k] || []).length : Object.values(order.qty[k] || {}).reduce((a, n) => a + n, 0)
+  }
+  // Setores soltos e grupos (ex.: Camarotes) na ordem em que aparecem; esgotados sempre por último
+  const items = []
+  for (const s of SECTORS) {
+    if (!s.group) items.push({ sector: s, soldOut: s.soldOut })
+    else if (!items.some((i) => i.group?.id === s.group)) {
+      const members = SECTORS.filter((x) => x.group === s.group)
+      items.push({ group: SECTOR_GROUPS[s.group], members, soldOut: members.every((m) => m.soldOut) })
+    }
+  }
+  const ordered = [...items.filter((i) => !i.soldOut), ...items.filter((i) => i.soldOut)]
+  const body = (s) =>
+    s.kind === 'assento' ? <SeatBody sector={s} order={order} dispatch={dispatch} session={session} nested /> : <FreeBody sector={s} order={order} dispatch={dispatch} session={session} nested />
+  const hint = progress && <CourtesyHint progress={progress} onRestore={() => dispatch({ type: 'courtesy', on: true })} />
   return (
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -352,48 +374,129 @@ function Sectors({ order, dispatch, session, onMap, progress = null }) {
       {progress && !order.open && <CourtesyHint progress={progress} onRestore={() => dispatch({ type: "courtesy", on: true })} className="mt-4" />}
 
       <ul className="mt-6 flex flex-col gap-4">
-        {/* Esgotados sempre por último, mantendo a ordem original dos demais */}
-        {[...SECTORS.filter((s) => !s.soldOut), ...SECTORS.filter((s) => s.soldOut)].map((s) => {
-          const k = keyOf(order.sessionId, s.id)
-          const count = s.kind === 'assento' ? (order.seats[k] || []).length : Object.values(order.qty[k] || {}).reduce((a, n) => a + n, 0)
+        {ordered.map((it) => {
+          if (it.group) {
+            const g = it.group
+            const memberOpen = it.members.find((m) => m.id === order.open)
+            const open = !it.soldOut && (order.open === g.id || !!memberOpen)
+            const avail = it.members.filter((m) => !m.soldOut)
+            const count = it.members.reduce((a, m) => a + countOf(m), 0)
+            return (
+              <li key={g.id} id={`item-${g.id}`} className={`scroll-mt-28 rounded-[20px] transition-[padding,background-color] ${open ? 'border border-line bg-body-2 p-2 md:p-3' : ''}`}>
+                <SectorRow
+                  sector={{ ...g, soldOut: it.soldOut }}
+                  price={avail.length ? Math.min(...avail.map((m) => minFare(m, session))) : 0}
+                  priceLabel="A partir de"
+                  sub={`${avail.length} de ${it.members.length} disponíveis`}
+                  open={open}
+                  onToggle={() => dispatch({ type: 'open', id: memberOpen ? memberOpen.id : g.id })}
+                  onInfo={() => setInfo(g)}
+                  count={count}
+                />
+                <Collapse open={open} className="flex flex-col gap-2 pt-2">
+                  <p className="px-1 font-ui text-xs leading-4 text-ink-3">{g.desc}. Escolha o camarote:</p>
+                  {[...avail, ...it.members.filter((m) => m.soldOut)].map((m) => {
+                    const subOpen = order.open === m.id
+                    return (
+                      <div key={m.id} id={`item-${m.id}`} className="scroll-mt-28">
+                        <SectorRow
+                          sector={m}
+                          sub={`Até ${m.capacity} pessoas`}
+                          small
+                          open={subOpen}
+                          onToggle={() => dispatch({ type: 'open', id: subOpen ? g.id : m.id })}
+                          count={countOf(m)}
+                        />
+                        <Collapse open={subOpen && !m.soldOut} className="flex flex-col gap-2 pt-2">
+                          {body(m)}
+                        </Collapse>
+                      </div>
+                    )
+                  })}
+                </Collapse>
+              </li>
+            )
+          }
+          const s = it.sector
           const open = !s.soldOut && order.open === s.id
           return (
-            <li key={s.id} id={`item-${s.id}`} className="scroll-mt-28">
-              <SectorRow sector={s} session={session} open={open} onToggle={() => dispatch({ type: 'open', id: s.id })} count={count} />
+            // Pedido de 10/12: aberto, o setor e as tarifas ficam juntos num mesmo bloco cinza (proximidade gera relação)
+            <li key={s.id} id={`item-${s.id}`} className={`scroll-mt-28 rounded-[20px] transition-[padding,background-color] ${open ? 'border border-line bg-body-2 p-2 md:p-3' : ''}`}>
+              <SectorRow sector={s} session={session} open={open} onToggle={() => dispatch({ type: 'open', id: s.id })} onInfo={s.info ? () => setInfo(s) : undefined} count={countOf(s)} />
               {/* Abre e recolhe com animação (Collapse) */}
               <Collapse open={open} className="flex flex-col gap-2 pt-2">
-                {s.kind === 'assento' ? (
-                  <SeatBody sector={s} order={order} dispatch={dispatch} session={session} />
-                ) : (
-                  <FreeBody sector={s} order={order} dispatch={dispatch} session={session} />
-                )}
+                {body(s)}
                 {/* Cortesia automática: o aviso acompanha quem está escolhendo dentro do setor */}
-                {progress && <CourtesyHint progress={progress} onRestore={() => dispatch({ type: "courtesy", on: true })} />}
+                {hint}
               </Collapse>
             </li>
           )
         })}
       </ul>
+      <SectorInfoDialog sector={info} onClose={() => setInfo(null)} />
     </Card>
   )
 }
 
-function SectorRow({ sector, session, open, onToggle, count }) {
-  const icon = sector.kind === 'assento' ? 'seat' : 'ticket'
-  const disabled = sector.soldOut
+/** Detalhes do setor: o que tem e o que cobre (abre pelo ícone de informação). */
+function SectorInfoDialog({ sector, onClose }) {
   return (
-    <button
-      type="button"
-      onClick={onToggle}
-      disabled={disabled}
-      aria-expanded={disabled ? undefined : open}
-      className={`flex w-full items-center gap-3 rounded-2xl border bg-white px-4 py-3 text-left transition md:gap-4 ${
-        open ? 'border-brand ring-1 ring-brand' : 'border-line hover:border-ink-4'
-      } disabled:cursor-not-allowed disabled:bg-body-2 disabled:hover:border-line`}
+    <Dialog open={!!sector} onClose={onClose} labelledBy="setor-info-titulo">
+      {sector && (
+        <>
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <Eyebrow>Sobre o setor</Eyebrow>
+              <h2 id="setor-info-titulo" className="mt-2 text-2xl font-bold leading-tight text-ink">{sector.name}</h2>
+            </div>
+            <button type="button" onClick={onClose} aria-label="Fechar" className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink hover:bg-body-2">
+              <Ico name="close" className="size-6" />
+            </button>
+          </div>
+          <ul className="mt-5 flex flex-col gap-3">
+            {sector.info.map((t) => (
+              <li key={t} className="flex items-start gap-3 font-ui text-sm leading-5 text-ink-2">
+                <Ico name="checkRound" className="mt-0.5 size-4 text-brand" />
+                {t}
+              </li>
+            ))}
+          </ul>
+          <button type="button" onClick={onClose} className="mt-6 w-full rounded-full bg-brand py-3 font-ui text-[15px] font-semibold text-white hover:brightness-110">
+            Entendi
+          </button>
+        </>
+      )}
+    </Dialog>
+  )
+}
+
+/**
+ * Linha do setor. O botão que abre e recolhe cobre a linha inteira; o ícone de informação fica por cima
+ * dele (botão separado), porque um botão não pode ficar dentro de outro.
+ */
+function SectorRow({ sector, session, open, onToggle, onInfo, count, price, priceLabel = 'Ingresso a partir de', sub, small = false }) {
+  const icon = sector.kind === 'assento' ? 'seat' : sector.kind === 'camarote' || sector.id === 'camarotes' ? 'star' : 'ticket'
+  const disabled = sector.soldOut
+  const value = price ?? minFare(sector, session)
+  return (
+    <div
+      className={`relative flex w-full items-center gap-3 rounded-2xl border px-4 text-left transition md:gap-4 ${small ? 'py-2.5' : 'py-3'} ${
+        disabled ? 'border-line bg-body-2' : open ? 'border-brand bg-white ring-1 ring-brand' : 'border-line bg-white hover:border-ink-4'
+      }`}
     >
+      <button
+        type="button"
+        onClick={onToggle}
+        disabled={disabled}
+        aria-expanded={disabled ? undefined : open}
+        aria-label={`${sector.name}${disabled ? ', esgotado' : ''}`}
+        className="absolute inset-0 rounded-2xl disabled:cursor-not-allowed"
+      />
       {/* No celular o ícone fica oculto para sobrar espaço ao nome e ao preço (Figma 9986:126801) */}
-      <Ico name={icon} className={`hidden size-6 md:block ${disabled ? 'text-ink-4' : 'text-ink'}`} />
-      <span className="min-w-0 flex-1">
+      <span className="pointer-events-none contents">
+        <Ico name={icon} className={`hidden md:block ${small ? 'size-5' : 'size-6'} ${disabled ? 'text-ink-4' : 'text-ink'}`} />
+      </span>
+      <span className="pointer-events-none min-w-0 flex-1">
         {/* Só "Assento marcado" tem selo (Figma 9212:119244); setor livre fica sem, e a linha só aparece se houver selo ou seleção */}
         {(sector.badge || count > 0) && (
           <span className="mb-1 flex flex-wrap items-center gap-2">
@@ -401,25 +504,38 @@ function SectorRow({ sector, session, open, onToggle, count }) {
             {count > 0 && <span className="whitespace-nowrap rounded-full bg-brand-0 px-2 py-0.5 font-ui text-[10px] font-semibold text-brand">{count} selecionado{count > 1 ? 's' : ''}</span>}
           </span>
         )}
-        <span className={`block text-lg font-semibold leading-6 ${disabled ? 'text-ink-3' : 'text-ink'}`}>{sector.name}</span>
-        <span className="block font-ui text-xs leading-4 text-ink-3">{lotLabel(sector)}</span>
+        {/* Nome e ícone de informação na mesma linha de texto: quando aperta, o ícone desce junto com a última palavra */}
+        <span className={`block ${small ? 'text-base' : 'text-lg'} font-semibold leading-6 ${disabled ? 'text-ink-3' : 'text-ink'}`}>
+          {sector.name}
+          {onInfo && (
+            <button
+              type="button"
+              onClick={onInfo}
+              aria-label={`O que inclui o setor ${sector.name}`}
+              className="pointer-events-auto relative z-10 -my-1 ml-1 inline-flex size-7 items-center justify-center rounded-full align-middle text-ink-3 hover:bg-body-3 hover:text-ink"
+            >
+              <Ico name="info" className="size-[18px]" />
+            </button>
+          )}
+        </span>
+        <span className="block font-ui text-xs leading-4 text-ink-3">{sub ?? lotLabel(sector)}</span>
       </span>
       {disabled ? (
-        <span className="rounded-full bg-ink-2 px-6 py-1 font-ui text-[11px] font-medium text-white">Esgotado</span>
+        <span className="pointer-events-none rounded-full bg-ink-2 px-6 py-1 font-ui text-[11px] font-medium text-white">Esgotado</span>
       ) : (
         <>
           {/* Coluna de preço limitada: quando aperta, quem quebra é o "+taxa a partir de", não o nome do setor nem as tags */}
-          <span className="flex min-w-0 max-w-[36%] flex-col items-end text-right">
-            <span className="font-ui text-[11px] text-ink-3">Ingresso a partir de</span>
-            <span className="text-lg font-bold leading-6 text-brand">{brl(minFare(sector, session))}</span>
-            <Fee value={minFare(sector, session)} from />
+          <span className="pointer-events-none flex min-w-0 max-w-[36%] flex-col items-end text-right">
+            {!small && <span className="font-ui text-[11px] text-ink-3">{priceLabel}</span>}
+            <span className={`${small ? 'text-base' : 'text-lg'} font-bold leading-6 text-brand`}>{brl(value)}</span>
+            <Fee value={value} from={!small} />
           </span>
-          <span className="flex size-9 items-center justify-center rounded-full bg-body-3 text-ink">
+          <span className="pointer-events-none flex size-9 items-center justify-center rounded-full bg-body-3 text-ink">
             <Ico name="expand" className={`size-5 transition-transform ${open ? 'rotate-180' : ''}`} />
           </span>
         </>
       )}
-    </button>
+    </div>
   )
 }
 
@@ -549,7 +665,7 @@ const HolderBadge = ({ holder }) => (
 )
 
 /* Setor livre (pista / sem assento) */
-function FreeBody({ sector, order, dispatch, session }) {
+function FreeBody({ sector, order, dispatch, session, nested = false }) {
   const fares = faresFor(sector, session)
   const k = keyOf(order.sessionId, sector.id)
   const q = order.qty[k] || {}
@@ -558,7 +674,7 @@ function FreeBody({ sector, order, dispatch, session }) {
   const [fresh, setFresh] = useState(null)
 
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-line bg-body-2 p-3 md:p-4">
+    <div className={nested ? 'flex flex-col gap-2' : 'flex flex-col gap-3 rounded-2xl border border-line bg-body-2 p-3 md:p-4'}>
       {fares.map((f) => {
         const n = q[f.id] || 0
         const holders = f.validator ? (order.holders[`${k}|${f.id}`] || []).slice(0, n) : []
@@ -617,7 +733,7 @@ function FreeBody({ sector, order, dispatch, session }) {
           </div>
         )
       })}
-      <Note>Limite de {SECTOR_LIMIT} ingressos por pedido neste setor, em cada data.</Note>
+      <Note className={nested ? 'px-1 pt-1' : ''}>{sector.kind === 'camarote' ? 'Um camarote por pedido, em cada data.' : `Limite de ${SECTOR_LIMIT} ingressos por pedido neste setor, em cada data.`}</Note>
     </div>
   )
 }
@@ -966,7 +1082,7 @@ function SeatFirstBody({ sector, order, dispatch, session }) {
 /* Assento marcado, ingresso individual: a tarifa é escolhida no próprio mapa */
 const SHORT = { inteira: 'Inteira', meia: 'Meia', banrisul: 'Banrisul', bradesco: 'Bradesco' }
 
-function SeatBody({ sector, order, dispatch, session }) {
+function SeatBody({ sector, order, dispatch, session, nested = false }) {
   // Guns N'Roses: primeiro os lugares, depois a tarifa de cada um
   if (EVENT.seatsFirst) return <SeatFirstBody sector={sector} order={order} dispatch={dispatch} session={session} />
   const k = keyOf(order.sessionId, sector.id)
@@ -993,7 +1109,7 @@ function SeatBody({ sector, order, dispatch, session }) {
   return (
     <div className="flex flex-col gap-3">
       <InfoBanner>Clique em um assento disponível no mapa e escolha a tarifa (inteira, meia etc.) ali mesmo.</InfoBanner>
-      <div className="flex flex-col gap-4 rounded-2xl border border-line bg-body-2 p-3 md:p-4">
+      <div className={`flex flex-col gap-4 rounded-2xl border border-line p-3 md:p-4 ${nested ? 'bg-white' : 'bg-body-2'}`}>
         <SeatMap
           sector={sector}
           occupied={occupied}
@@ -1071,8 +1187,8 @@ function Combos({ order, dispatch, session, onMap }) {
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <Eyebrow>Pacote</Eyebrow>
-          <CardTitle className="mt-1">Pacotes disponíveis</CardTitle>
+          <Eyebrow>Ingressos em grupo</Eyebrow>
+          <CardTitle className="mt-1">Escolha o seu grupo</CardTitle>
         </div>
         <MapButton onClick={onMap} />
       </div>
@@ -1101,7 +1217,7 @@ function Combos({ order, dispatch, session, onMap }) {
           )
         })}
       </ul>
-      <Note className="mt-4">As tarifas de cada pacote já estão incluídas. Nos pacotes com assento marcado, escolha no mapa o assento de cada ingresso para liberar a compra.</Note>
+      <Note className="mt-4">As tarifas de cada grupo já estão incluídas. Nos grupos com assento marcado, escolha no mapa o assento de cada ingresso para liberar a compra.</Note>
     </Card>
   )
 }
@@ -1125,7 +1241,7 @@ function ComboRow({ combo, sector, session, state, open, onToggle, onQty }) {
           {selected && (
             <span className="mb-1 flex flex-wrap gap-2">
               <span className="rounded-full bg-combo-0 px-2 py-0.5 font-ui text-[10px] font-semibold text-combo">
-                {seated ? 'No pedido' : `${state.n} ${state.n === 1 ? 'pacote' : 'pacotes'} no pedido`}
+                {seated ? 'No pedido' : `${state.n} ${state.n === 1 ? 'grupo' : 'grupos'} no pedido`}
               </span>
               {missing > 0 && (
                 <span className="rounded-full bg-[#fffbeb] px-2 py-0.5 font-ui text-[10px] font-semibold text-orange">
@@ -1134,14 +1250,15 @@ function ComboRow({ combo, sector, session, state, open, onToggle, onQty }) {
               )}
             </span>
           )}
-          <span className="block text-base font-semibold leading-6 text-ink">{combo.name}</span>
-          <span className="block font-ui text-xs leading-4 text-combo">{combo.desc}</span>
+          {/* Pedido de 10/12: o que vem no grupo ("5 ingressos, sendo 1 cortesia") tem mais destaque que o nome e o setor */}
+          <span className="block text-lg font-bold leading-6 text-combo">{comboDetail(combo)}</span>
+          <span className="mt-0.5 block font-ui text-sm font-medium leading-5 text-ink-2">{combo.name}</span>
         </span>
         </span>
         <span className="flex flex-col gap-2 md:contents">
         <span className="min-w-0">
           {sector.badge && <Badge>{sector.badge}</Badge>}
-          <span className={`block text-lg font-bold leading-tight text-ink ${sector.badge ? 'mt-1' : ''}`}>{sector.name}</span>
+          <span className={`block text-sm font-medium leading-5 text-ink-2 ${sector.badge ? 'mt-1' : ''}`}>{sector.name}</span>
         </span>
         <span className="flex items-baseline gap-2 md:flex-col md:items-end md:gap-0">
           <span className="text-sm font-semibold leading-5 text-ink">{brl(price)}</span>
@@ -1192,7 +1309,7 @@ function ComboSeats({ combo, sector, order, state, dispatch }) {
   return (
     <div className="flex flex-col gap-4 rounded-2xl border border-line bg-body-2 p-3 md:p-4">
       <InfoBanner>
-        Escolha no mapa os assentos dos {combo.size} ingressos deste pacote: {comboItemsLabel(combo)}. As tarifas já estão incluídas.
+        Escolha no mapa os assentos dos {combo.size} ingressos deste grupo: {comboItemsLabel(combo)}. As tarifas já estão incluídas.
       </InfoBanner>
       <div className="rounded-2xl border border-line bg-white p-4">
         <div className="flex items-center justify-between gap-2">
@@ -1206,7 +1323,7 @@ function ComboSeats({ combo, sector, order, state, dispatch }) {
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-body-3" role="progressbar" aria-valuemin={0} aria-valuemax={needed} aria-valuenow={chosen} aria-label={`Ingressos com assento escolhido no ${combo.name}`}>
           <div className={`h-full rounded-full transition-all ${done ? 'bg-success' : 'bg-combo'}`} style={{ width: `${(chosen / needed) * 100}%` }} />
         </div>
-        {chosen > 0 && !done && <p className="mt-2 font-ui text-xs text-ink-3">O botão Comprar fica disponível quando todos os ingressos deste pacote tiverem assento escolhido.</p>}
+        {chosen > 0 && !done && <p className="mt-2 font-ui text-xs text-ink-3">O botão Comprar fica disponível quando todos os ingressos deste grupo tiverem assento escolhido.</p>}
       </div>
 
       <SeatMap

@@ -2,6 +2,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useModalBehavior } from '../components/home/ui.jsx'
 import { comboDetail, sessionTitle } from './eventData.js'
+import { deriveCheckout } from './checkout.js'
+import { CouponTag, Coupons } from './Coupons.jsx'
 import { Card, CourtesyHint, Eyebrow, Ico, brl, useHeightTween } from './parts.jsx'
 
 export const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
@@ -32,8 +34,17 @@ export function goToPending(order, dispatch, line) {
   }, 160)
 }
 
-function SummaryDetails({ order, derived: d, dispatch, feesLink, onGoPending }) {
+/** Cupom na seleção (pedido de 10/12): valores com o desconto e em qual ingresso ele entrou. */
+function useCoupon(checkout, d) {
+  const t = checkout ? deriveCheckout(checkout, d) : null
+  const off = t?.couponOff || 0
+  const total = off ? d.subtotal - off + t.fee : d.total
+  return { t, off, total, installment: d.total ? (d.installment * total) / d.total : 0 }
+}
+
+function SummaryDetails({ order, derived: d, dispatch, feesLink, onGoPending, checkout = null, checkoutDispatch = null }) {
   const empty = d.count === 0
+  const cp = useCoupon(checkout, d)
   return (
     <>
       <div className="border-t border-line pt-4">
@@ -45,6 +56,7 @@ function SummaryDetails({ order, derived: d, dispatch, feesLink, onGoPending }) 
               <SummaryLine
                 key={l.key}
                 line={l}
+                coupons={cp.t?.byLine?.[l.key]}
                 onPending={() => onGoPending(l)}
                 onRemove={() =>
                   l.kind === 'courtesy'
@@ -57,6 +69,9 @@ function SummaryDetails({ order, derived: d, dispatch, feesLink, onGoPending }) 
         )}
       </div>
 
+      {/* Cupom já na seleção; na finalização ele continua, reforçando o uso */}
+      {checkout && !empty && <Coupons c={checkout} t={cp.t} order={d} dispatch={checkoutDispatch} embedded collapsible />}
+
       <dl className="flex flex-col gap-1.5 border-t border-line pt-4 font-ui text-xs text-ink-2">
         <Row label="Ingressos" value={empty ? 'R$ -' : brl(d.gross)} />
         {/* Cortesia automática: o ingresso de menor valor sai de graça a cada grupo completo */}
@@ -68,17 +83,19 @@ function SummaryDetails({ order, derived: d, dispatch, feesLink, onGoPending }) 
             <dd>− {brl(d.courtesy.off)}</dd>
           </div>
         )}
-        <Row label="Taxa de serviço" value={empty ? 'R$ -' : brl(d.fee)} />
+        {cp.off > 0 && <Row label="Cupons de desconto" value={`− ${brl(cp.off)}`} className="text-success" />}
+        <Row label="Taxa de serviço" value={empty ? 'R$ -' : brl(cp.off ? cp.t.fee : d.fee)} />
       </dl>
       {d.progress && !empty && <CourtesyHint progress={d.progress} onRestore={() => dispatch({ type: "courtesy", on: true })} />}
       {feesLink}
 
-      <div className="border-t border-line pt-4">
+      {/* Pedido de 10/12: total a pagar em destaque (caixa rosa clara) */}
+      <div className="rounded-2xl bg-brand-0 px-4 py-3">
         <div className="flex items-baseline justify-between gap-2">
-          <span className="text-base font-bold text-ink">Total à vista</span>
-          <span className="text-[28px] font-bold leading-none text-ink">{brl(d.total)}</span>
+          <span className="text-base font-bold text-ink">Total a pagar</span>
+          <span className="text-[28px] font-bold leading-none text-brand">{brl(cp.total)}</span>
         </div>
-        <p className="mt-1 font-ui text-xs text-ink-3">{empty ? '-' : `Ou parcelado no cartão até 3x de ${brl(d.installment)}`}</p>
+        <p className="mt-1 font-ui text-xs text-ink-2">{empty ? 'À vista' : `À vista, ou até 3x de ${brl(cp.installment)} no cartão`}</p>
       </div>
     </>
   )
@@ -100,7 +117,7 @@ export function ReserveTimer({ remaining, className = '' }) {
   )
 }
 
-export function OrderSummary({ order, derived, dispatch, onFees, onBuy, remaining = null }) {
+export function OrderSummary({ order, derived, dispatch, onFees, onBuy, remaining = null, checkout = null, checkoutDispatch = null }) {
   const d = derived
   const empty = d.count === 0
 
@@ -114,7 +131,7 @@ export function OrderSummary({ order, derived, dispatch, onFees, onBuy, remainin
         {d.sessions > 1 && <p className="mt-1 font-ui text-xs text-ink-3">Em {d.sessions} datas diferentes</p>}
       </div>
 
-      <SummaryDetails order={order} derived={d} dispatch={dispatch} onGoPending={(l) => goToPending(order, dispatch, l)} />
+      <SummaryDetails order={order} derived={d} dispatch={dispatch} onGoPending={(l) => goToPending(order, dispatch, l)} checkout={checkout} checkoutDispatch={checkoutDispatch} />
 
       <div className="flex flex-col gap-2">
         {/* Igual ao celular: com ingresso pendente (código validador ou tarifa do assento) o Comprar vira
@@ -139,7 +156,7 @@ export function OrderSummary({ order, derived, dispatch, onFees, onBuy, remainin
   )
 }
 
-function SummaryLine({ line: l, onRemove, onPending }) {
+function SummaryLine({ line: l, onRemove, onPending, coupons = null }) {
   // Ingresso de cortesia: linha própria em verde, valor "Grátis" e lixeira que remove só a cortesia
   // Ingresso de cortesia (Figma 11061:138879): verde, "Cortesia · setor", Grátis com o valor riscado e lixeira
   if (l.kind === 'courtesy') {
@@ -190,7 +207,7 @@ function SummaryLine({ line: l, onRemove, onPending }) {
       <div className="min-w-0 flex-1">
         <p className="text-sm font-bold text-ink">{sessionTitle(l.session)}</p>
         <p className="flex items-center gap-1.5 font-ui text-xs text-ink-2">
-          {isCombo && <span className="rounded bg-combo-0 px-1 font-ui text-[10px] font-semibold text-combo">Pacote</span>}
+          {isCombo && <span className="rounded bg-combo-0 px-1 font-ui text-[10px] font-semibold text-combo">Em grupo</span>}
           {l.sector.name}
         </p>
         <p className="font-ui text-[11px] text-ink-3">
@@ -199,6 +216,8 @@ function SummaryLine({ line: l, onRemove, onPending }) {
         </p>
         <div className="mt-2 flex flex-col items-start gap-1">
           <span className="font-ui text-xs font-bold text-ink">{isCombo || l.fare ? brl(l.amount) : '—'}</span>
+          {/* Em qual ingresso o cupom entrou (pedido de 10/12) */}
+          <CouponTag items={coupons} />
           {/* Ingresso com benefício: titular embaixo do valor */}
           {l.holder && <span className="font-ui text-[11px] text-ink-2">{l.holder.label}</span>}
           {/* Pendência clicável: leva até onde resolver (o campo do código ou a tarifa do assento) */}
@@ -249,7 +268,8 @@ function ToggleIcon({ open }) {
  * Se a única pendência é validar o benefício de um assento, o Comprar vira "Pendente" (amarelo) e leva
  * até o assento na seleção.
  */
-export function MobileBuyBar({ order, derived: d, dispatch, onFees, onBuy }) {
+export function MobileBuyBar({ order, derived: d, dispatch, onFees, onBuy, checkout = null, checkoutDispatch = null }) {
+  const cp = useCoupon(checkout, d)
   const [open, setOpen] = useState(false)
   const panelId = useId()
   const panel = useRef(null)
@@ -311,6 +331,8 @@ export function MobileBuyBar({ order, derived: d, dispatch, onFees, onBuy }) {
               derived={d}
               dispatch={dispatch}
               onGoPending={goTo}
+              checkout={checkout}
+              checkoutDispatch={checkoutDispatch}
               feesLink={
                 <button type="button" onClick={onFees} className="flex items-center gap-2 self-start text-base font-semibold leading-6 text-brand underline hover:no-underline">
                   <Ico name="info" className="size-4" /> Entenda as taxas
@@ -342,7 +364,7 @@ export function MobileBuyBar({ order, derived: d, dispatch, onFees, onBuy }) {
                   <span className="text-xs font-light leading-4 text-ink-3">
                     {d.count} {d.count === 1 ? 'ingresso' : 'ingressos'} • total à vista
                   </span>
-                  <span className="text-xl font-semibold leading-none text-black">{brl(d.total)}</span>
+                  <span className="text-xl font-semibold leading-none text-black">{brl(cp.total)}</span>
                 </span>
               </button>
               {buy}

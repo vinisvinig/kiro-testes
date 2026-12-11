@@ -3,6 +3,15 @@ import { useState } from 'react'
 import { maskEmail } from '../auth.js'
 import { EVENT } from './eventData.js'
 import { Card, Ico, brl, useScrollTopOnMount } from './parts.jsx'
+import EventCard from '../components/EventCard.jsx'
+import { EVENTS } from '../search/catalog.js'
+
+// "Você pode gostar de" (pedido de 10/12): eventos da mesma categoria primeiro, depois os mais vendidos
+const SUGGESTED = (() => {
+  const same = EVENTS.filter((e) => e.title !== EVENT.title && e.category === 'Musical')
+  const rest = EVENTS.filter((e) => e.title !== EVENT.title && !same.includes(e))
+  return [...same, ...rest].slice(0, 3)
+})()
 
 export default function OrderSuccess({ result, onHome }) {
   useScrollTopOnMount(result?.number)
@@ -79,7 +88,14 @@ export default function OrderSuccess({ result, onHome }) {
             <p className="mt-6 font-ui text-base leading-6 text-ink-2">
               <strong className="text-ink">Seus ingressos serão enviados para o e-mail {maskEmail(result.email)}</strong> bem como todas as informações do pedido.
             </p>
-            <p className="mt-2 font-ui text-[11px] text-ink-3">(Não esqueça de conferir o lixo eletrônico ou spam)</p>
+            {/* Pedido de 10/12: mais destaque para conferir o lixo eletrônico/spam */}
+            <p className="mt-3 flex items-start gap-3 rounded-xl border border-alert bg-[#fffbeb] p-3 font-ui text-sm font-semibold leading-5 text-ink">
+              <Ico name="error" className="mt-0.5 size-5 shrink-0 text-alert" />
+              <span>
+                Não achou o e-mail? Confira a caixa de <u>spam</u> e o <u>lixo eletrônico</u>.
+                <span className="mt-0.5 block text-xs font-normal text-ink-2">Às vezes ele chega lá. Marque como “não é spam” para receber os próximos.</span>
+              </span>
+            </p>
             <p className="mt-3 font-ui text-sm leading-6 text-ink-2">
               Confira se o endereço de e-mail está correto para garantir o recebimento dos ingressos. Caso precise corrigi-lo, entre em contato com o suporte.
             </p>
@@ -103,12 +119,7 @@ export default function OrderSuccess({ result, onHome }) {
             )}
           </Card>
 
-          <Card className="md:!p-7">
-            {/* Mensagem personalizada: um único texto livre, editado pelo produtor no AppADM */}
-            <p className="whitespace-pre-line font-ui text-base leading-6 text-ink-2">{EVENT.thankYou}</p>
-            <img src={EVENT.hero} alt="" className="mt-4 h-[140px] w-full rounded-lg object-cover" />
-          </Card>
-
+          {/* Pedido de 10/12: o seguro vem antes da mensagem do produtor */}
           {result.insurance && (
             <Card className="!bg-[#f5f9ff]">
               <p className="flex items-center gap-3 text-base font-bold text-ink">
@@ -122,6 +133,24 @@ export default function OrderSuccess({ result, onHome }) {
               </p>
             </Card>
           )}
+
+          <Card className="md:!p-7">
+            {/* Mensagem personalizada: um único texto livre, editado pelo produtor no AppADM */}
+            <p className="whitespace-pre-line font-ui text-base leading-6 text-ink-2">{EVENT.thankYou}</p>
+            <img src={EVENT.hero} alt="" className="mt-4 h-[140px] w-full rounded-lg object-cover" />
+          </Card>
+
+          {/* "Você pode gostar de": pode virar o bloco personalizado da finalização */}
+          <section aria-labelledby="sugestoes-t">
+            <h2 id="sugestoes-t" className="text-xl font-bold leading-tight text-ink md:text-2xl">
+              Você pode gostar de
+            </h2>
+            <div className="-mx-1 mt-4 flex snap-x gap-4 overflow-x-auto px-1 pb-2">
+              {SUGGESTED.map((ev) => (
+                <div key={ev.id} className="shrink-0 snap-start"><EventCard event={ev} /></div>
+              ))}
+            </div>
+          </section>
 
           <button type="button" onClick={onHome} className="self-center rounded-full border border-brand px-6 py-[11px] font-ui text-sm font-semibold text-brand hover:border-brand-700 hover:text-brand-700">
             Voltar para a home

@@ -6,12 +6,13 @@ export const STEPS = ['seguro', 'clube', 'entrega', 'pagamento']
 
 export const INSURANCE_RATE = 0.06 // Seguro MetLife: 6% do valor dos ingressos
 export const CLUB_PER_TICKET = 19.9 // Clube Planeta por ingresso
-export const UHUU_COINS = 50 // Saldo de moedas Uhuu da conta (simulação)
+export const UHUU_COINS = 50 // Saldo de créditos da conta (antes "moedas Uhuu"; simulação)
 export const PIX_SECONDS = 10 * 60
 
 export const DELIVERY = [
-  { id: 'bilheteria', name: 'Retirada na bilheteria', desc: 'Com documento oficial', price: 0, icon: 'box' },
+  // Pedido de 10/12: Entrega expressa como primeira opção
   { id: 'expressa', name: 'Entrega expressa', desc: 'Em até 5 dias úteis', price: 31.9, icon: 'truck' },
+  { id: 'bilheteria', name: 'Retirada na bilheteria', desc: 'Com documento oficial', price: 0, icon: 'box' },
 ]
 
 export const SAVED_ADDRESSES = [
@@ -42,6 +43,7 @@ export const initialCheckout = {
   // a jornada já abre na entrega. Os dois começam desmarcados: seguro pré-marcado é arriscado (CDC art. 39, I e III)
   step: 'entrega', // etapa aberta agora
   insurance: false, // contratado ou não (marcar/desmarcar não muda a etapa)
+  insuranceChoice: null, // 'sim' | 'nao': escolha explícita no card do seguro (pedido do CEO em 10/12)
   insuranceDraft: false,
   club: false,
   clubDraft: false,
@@ -75,6 +77,8 @@ export function checkoutReducer(c, a) {
       return { ...c, [a.key]: a.value }
     case 'toggle': // seguro / clube: só liga ou desliga, sem mexer na etapa aberta
       return { ...c, [a.key]: a.value }
+    case 'insurance': // escolha "sim, quero proteger" / "não, seguir sem proteção"
+      return { ...c, insuranceChoice: a.value, insurance: a.value === 'sim' }
     case 'answer': {
       const next = { ...c, [a.key]: a.value }
       return { ...next, step: nextOpen(next) }
@@ -126,14 +130,23 @@ function unitsOf(lines) {
 export function applyCoupons(lines, codes) {
   const units = unitsOf(lines)
   const used = new Set()
+  // byLine: em quais ingressos cada cupom entrou (pedido de 10/12: mostrar no ingresso que o cupom foi aplicado)
+  const byLine = {}
   const applied = codes.map((code) => {
     const cp = COUPONS[code]
     const free = units.filter((u) => !used.has(u.key)).slice(0, cp.max)
     free.forEach((u) => used.add(u.key))
-    const off = free.reduce((s, u) => s + Math.min(u.price, cp.kind === 'pct' ? u.price * cp.value : cp.value), 0)
+    let off = 0
+    for (const u of free) {
+      const v = Math.min(u.price, cp.kind === 'pct' ? u.price * cp.value : cp.value)
+      off += v
+      const lk = u.key.slice(0, u.key.lastIndexOf('#'))
+      const cur = (byLine[lk] ||= {})
+      cur[code] = { code, n: (cur[code]?.n || 0) + 1, off: (cur[code]?.off || 0) + v }
+    }
     return { code, tickets: free.length, max: cp.max, off }
   })
-  return { applied, freeUnits: units.length - used.size }
+  return { applied, freeUnits: units.length - used.size, byLine: Object.fromEntries(Object.entries(byLine).map(([k, v]) => [k, Object.values(v)])) }
 }
 
 /** Valida um cupom novo contra o pedido (simula a chamada à API). */
@@ -151,7 +164,7 @@ const round = (v) => Math.round(v * 100) / 100
 /** Totais da finalização: ingressos, taxas, cupons, adicionais, entrega e moedas. */
 export function deriveCheckout(c, order) {
   const { lines, subtotal, count } = order
-  const { applied } = applyCoupons(lines, c.coupons)
+  const { applied, byLine } = applyCoupons(lines, c.coupons)
   const couponOff = applied.reduce((s, x) => s + x.off, 0)
   const tickets = Math.max(0, subtotal - couponOff)
   const fee = round(tickets * 0.15)
@@ -178,6 +191,7 @@ export function deriveCheckout(c, order) {
     processing,
     payTotal: round((card ? cardTotal : total) + processing),
     applied,
+    byLine,
     couponOff,
     subtotal,
     fee,

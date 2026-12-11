@@ -3,7 +3,7 @@
 //
 // O pedido pode ter ingressos de várias datas: a seleção é guardada por "sessão|setor"
 // (ou "sessão|combo"), e trocar de data só muda o que está sendo exibido.
-import { COMBOS, COMBO_LIMIT, EVENT, INSTALLMENT_FEE, SECTOR_LIMIT, SECTORS, SERVICE_FEE, SESSIONS, comboPrice, courtesyProgress, courtesyRulesProgress, faresFor } from './eventData.js'
+import { COMBOS, COMBO_LIMIT, EVENT, INSTALLMENT_FEE, SECTOR_LIMIT, SECTORS, SERVICE_FEE, sectorLimit, SESSIONS, comboPrice, courtesyProgress, courtesyRulesProgress, faresFor } from './eventData.js'
 
 export const initialOrder = {
   sessionId: null, // data exibida agora
@@ -41,7 +41,7 @@ export function usedIn(o, sectorId) {
   const k = keyOf(o.sessionId, sectorId)
   return sectorById(sectorId).kind === 'assento' ? (o.seats[k] || []).length : sumQty(o.qty[k])
 }
-export const roomIn = (o, sectorId) => SECTOR_LIMIT - usedIn(o, sectorId)
+export const roomIn = (o, sectorId) => sectorLimit(sectorById(sectorId)) - usedIn(o, sectorId)
 
 /** Assentos do setor (na data exibida) já usados por outra seleção do pedido. */
 export function takenElsewhere(o, sectorId, exceptKey) {

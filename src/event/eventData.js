@@ -16,6 +16,8 @@ export const SERVICE_FEE = 0.15 // Taxa de serviço Uhuu
 export const INSTALLMENT_FEE = 0.03 // Teto da taxa de parcelamento (3x)
 export const RESERVE_SECONDS = 15 * 60 // Reserva garantida por 15 min
 export const SECTOR_LIMIT = 6 // Limite de ingressos por pedido em cada setor (modalidade individual)
+/** Limite do setor: camarote é vendido inteiro, um por pedido em cada data. */
+export const sectorLimit = (sector) => (sector?.kind === 'camarote' ? 1 : SECTOR_LIMIT)
 
 export const COMBO_LIMIT = 4 // Máximo de unidades do mesmo combo por sessão
 
@@ -125,17 +127,40 @@ export const SESSIONS = [
 export const sessionTitle = (s) => (s.kind === 'passaporte' ? `Passaporte ${s.label} (3 dias)` : `${s.label}, ${s.time}`)
 
 /** Setores (Figma "Escolha onde você quer ficar"). kind: 'livre' = pista/sem assento, 'assento' = assento marcado. */
+// info: o que o setor tem e cobre (ícone de informação ao lado do nome, pedido do diretor em 10/12)
 export const SECTORS = [
-  { id: 'pista-premium', name: 'Pista Premium', kind: 'livre', lot: 'LOTE 1', base: 195.5 },
-  { id: 'area-exclusiva', name: 'Área Exclusiva', kind: 'livre', lot: 'LOTE 1', base: 178 },
+  { id: 'pista-premium', name: 'Pista Premium', kind: 'livre', lot: 'LOTE 1', base: 195.5,
+    info: ['Em pé, na frente do palco', 'Bares e banheiros exclusivos da pista', 'Entrada pelo Portão 2', 'Não dá acesso às áreas cobertas'] },
+  { id: 'area-exclusiva', name: 'Área Exclusiva', kind: 'livre', lot: 'LOTE 1', base: 178,
+    info: ['Em pé, logo atrás da Pista Premium', 'Área com cobertura parcial', 'Entrada pelo Portão 3'] },
   // Área VIP só aparece esgotada (antes havia também uma Área VIP à venda, o que confundia no teste)
   { id: 'area-vip', name: 'Área VIP', kind: 'livre', lot: 'LOTE 1', base: 184, soldOut: true },
-  { id: 'cadeira-coberta', name: 'Cadeira Coberta', kind: 'assento', badge: 'Assento marcado', lot: 'LOTE 1', base: 391 },
+  { id: 'cadeira-coberta', name: 'Cadeira Coberta', kind: 'assento', badge: 'Assento marcado', lot: 'LOTE 1', base: 391,
+    info: ['Assento numerado, escolhido no mapa', 'Área coberta, protegida de chuva', 'Entrada pelo Portão 1'] },
+  // Camarotes (subsetores): muitos camarotes ficam agrupados num só item que abre a lista (pedido de 10/12)
+  ...[
+    ['01', 2400], ['02', 2400], ['03', 2400, true], ['04', 2600], ['05', 2600], ['06', 3200], ['07', 3200, true], ['08', 3200],
+  ].map(([n, base, soldOut]) => ({
+    id: `camarote-${n}`, name: `Camarote ${n}`, kind: 'camarote', group: 'camarotes', lot: 'LOTE 1', base, soldOut, capacity: base >= 3200 ? 15 : 10,
+  })),
 ]
+
+/** Grupos de setores: aparecem como um item só, que abre a lista de subsetores. */
+export const SECTOR_GROUPS = {
+  camarotes: {
+    id: 'camarotes',
+    name: 'Camarotes',
+    badge: 'Camarote fechado',
+    desc: 'Valor por camarote, para o grupo todo',
+    info: ['Espaço privativo para o seu grupo, com vista lateral do palco', 'Open bar de cerveja, refrigerante e água', 'Banheiro e entrada exclusivos (Portão 4)', 'O valor é do camarote inteiro, não por pessoa'],
+  },
+}
 
 /** Tarifas disponíveis em todos os setores. */
 export function faresFor(sector, session) {
   const full = sector.base * (session?.mult ?? 1)
+  // Camarote: vende o espaço inteiro, numa tarifa só
+  if (sector.kind === 'camarote') return [{ id: 'camarote', name: `Reservar ${sector.name}`, desc: `Valor do camarote inteiro, para até ${sector.capacity} pessoas`, price: full }]
   return [
     { id: 'inteira', name: 'Inteira', desc: 'Valor integral', price: full },
     { id: 'meia', name: 'Meia-entrada estudante', desc: 'Comprovação na entrada', price: full / 2 },
@@ -154,11 +179,11 @@ export const minFare = (sector, session) => Math.min(...faresFor(sector, session
 export const COMBO_FARES = { inteira: 'Inteira', meia: 'Meia-entrada', cortesia: 'Cortesia' }
 const combo = (id, name, desc, sector, price, items) => ({ id, name, desc, sector, price, items, size: items.reduce((a, [, n]) => a + n, 0) })
 export const COMBOS = [
-  combo('conexoes-pista', 'Pacote Conexões', '5 ingressos, sendo 1 cortesia.', 'pista-premium', 391, [['inteira', 3], ['meia', 1], ['cortesia', 1]]),
-  combo('amizade-especial', 'Pacote Amizade Especial', '5 ingressos, com 30% de desconto.', 'pista-premium', 391, [['inteira', 5]]),
-  combo('amizade-premium', 'Pacote Amizade Premium', '5 ingressos, sendo 1 cortesia.', 'pista-premium', 391, [['inteira', 4], ['cortesia', 1]]),
-  combo('conexoes-coberta', 'Pacote Conexões', '5 ingressos, sendo 1 cortesia.', 'cadeira-coberta', 391, [['inteira', 3], ['meia', 1], ['cortesia', 1]]),
-  combo('amigos-coberta', 'Pacote Amigos', '5 ingressos, sendo 1 cortesia.', 'cadeira-coberta', 391, [['inteira', 4], ['cortesia', 1]]),
+  combo('conexoes-pista', 'Conexões', '5 ingressos, sendo 1 cortesia.', 'pista-premium', 391, [['inteira', 3], ['meia', 1], ['cortesia', 1]]),
+  combo('amizade-especial', 'Amizade Especial', '5 ingressos, com 30% de desconto.', 'pista-premium', 391, [['inteira', 5]]),
+  combo('amizade-premium', 'Amizade Premium', '5 ingressos, sendo 1 cortesia.', 'pista-premium', 391, [['inteira', 4], ['cortesia', 1]]),
+  combo('conexoes-coberta', 'Conexões', '5 ingressos, sendo 1 cortesia.', 'cadeira-coberta', 391, [['inteira', 3], ['meia', 1], ['cortesia', 1]]),
+  combo('amigos-coberta', 'Amigos', '5 ingressos, sendo 1 cortesia.', 'cadeira-coberta', 391, [['inteira', 4], ['cortesia', 1]]),
 ]
 export const comboPrice = (c, session) => c.price * (session?.mult ?? 1)
 /** Mesmo texto da lista de combos, sem o ponto final (ex.: "5 ingressos, sendo 1 cortesia"). */
