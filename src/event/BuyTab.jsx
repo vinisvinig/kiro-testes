@@ -1,3 +1,4 @@
+import { openLogin, useAuth } from '../auth.js'
 // Aba "Comprar ingressos": data → modalidade → setores (individual) ou combos + resumo.
 // A data e a modalidade ficam sempre abertas (só destacam o que foi escolhido), porque o
 // pedido pode ter ingressos de várias datas e misturar ingressos individuais e combos.
@@ -566,8 +567,15 @@ function HolderForm({ validator, used, onValid, autoFocus = false }) {
     setForm((x) => ({ ...x, [f]: f === 'cpf' ? maskCpf(value) : value }))
     if (errors[f]) setErrors((e) => ({ ...e, [f]: undefined }))
   }
+  // Segurança (pedido de 11/12): validar o código exige login, para ninguém ficar testando códigos sem conta.
+  // Os campos preenchidos ficam guardados; depois de entrar, a validação segue sozinha.
+  const { user } = useAuth()
   const submit = (e) => {
     e.preventDefault()
+    if (!user) return openLogin(validate)
+    validate()
+  }
+  const validate = () => {
     const r = checkHolder(validator, form, used)
     if (r.errors) {
       setErrors(r.errors)
@@ -609,23 +617,31 @@ function HolderForm({ validator, used, onValid, autoFocus = false }) {
       </div>
     )
   }
+  const loginHint = !user && (
+    <p className="mt-3 flex items-center gap-2 font-ui text-xs leading-4 text-ink-2">
+      <Ico name="lock" className="size-4 shrink-0 text-ink-3" />
+      Por segurança, a validação do código é feita com a sua conta Uhuu.
+    </p>
+  )
+  const label = user ? 'Validar e adicionar' : 'Entrar e validar'
   return (
     <form ref={box} onSubmit={submit} noValidate className="scroll-mt-28 rounded-xl bg-body-2 p-3 md:p-4" aria-label={`Validar ${v.name}`}>
       {many ? (
         <div className="flex flex-col gap-4">
           <div className="grid gap-4 md:grid-cols-2">{v.fields.map(field)}</div>
           <button type="submit" className="h-11 self-stretch rounded-full bg-brand px-6 font-ui text-sm font-semibold text-white hover:brightness-110 md:self-end">
-            Validar e adicionar
+            {label}
           </button>
         </div>
       ) : (
         <div className="flex flex-col gap-3 md:flex-row md:items-start">
           <div className="min-w-0 flex-1">{field('code', 0)}</div>
           <button type="submit" className="h-11 shrink-0 rounded-full bg-brand px-6 font-ui text-sm font-semibold text-white hover:brightness-110 md:mt-[26px]">
-            Validar e adicionar
+            {label}
           </button>
         </div>
       )}
+      {loginHint}
     </form>
   )
 }
