@@ -836,10 +836,9 @@ function DeliveryStep({ c, dispatch, alert, warn = false }) {
       summary={chosen ? `${chosen.name} · ${chosen.price ? brl(chosen.price) : 'Sem custo'}${express && addr ? ` · ${addr.street}` : ''}${pickupMode && point ? ` · ${point.name}` : ''}` : ''}
       onEdit={() => dispatch({ type: 'edit', step: 'entrega' })}
     >
-      <p className="font-ui text-xs text-ink-2">As modalidades disponíveis dependem do evento.</p>
       {/* Celular (1 coluna): o painel (local de retirada / endereço) fica logo abaixo do cartão escolhido.
           Desktop (2 colunas): os dois cartões lado a lado e o painel embaixo, ocupando a largura toda. */}
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         <div className="contents" role="radiogroup" aria-label="Modalidade de entrega">
           {DELIVERY.map((d) => {
             const on = c.delivery === d.id
