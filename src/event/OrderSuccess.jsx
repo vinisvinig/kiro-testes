@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { maskEmail } from '../auth.js'
 import { EVENT } from './eventData.js'
 import { Card, Ico, brl, useScrollTopOnMount } from './parts.jsx'
-import EventCard from '../components/EventCard.jsx'
+import EventCard from '../components/home/EventCard.jsx'
 import { EVENTS } from '../search/catalog.js'
 
 // "Você pode gostar de" (pedido de 10/12): eventos da mesma categoria primeiro, depois os mais vendidos
@@ -147,7 +147,7 @@ export default function OrderSuccess({ result, onHome }) {
             </h2>
             <div className="-mx-1 mt-4 flex snap-x gap-4 overflow-x-auto px-1 pb-2">
               {SUGGESTED.map((ev) => (
-                <div key={ev.id} className="shrink-0 snap-start"><EventCard event={ev} /></div>
+                <div key={ev.id} className="flex shrink-0 snap-start"><EventCard {...ev} /></div>
               ))}
             </div>
           </section>
