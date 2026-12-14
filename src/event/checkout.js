@@ -1,11 +1,11 @@
 // Jornada de compra (Figma "Desktop - Pagamento", 9566:* a 9926:*), com descoberta progressiva:
 // seguro → Clube Planeta → entrega → pagamento. Cada etapa só abre depois que a anterior é respondida.
 // Estado puro (reducer + derive) para trocar pela API real depois.
+import { EVENT } from './eventData.js'
 
 export const STEPS = ['seguro', 'clube', 'entrega', 'pagamento']
 
 export const INSURANCE_RATE = 0.06 // Seguro MetLife: 6% do valor dos ingressos
-export const CLUB_PER_TICKET = 19.9 // Clube Planeta por ingresso
 export const UHUU_COINS = 50 // Saldo de créditos da conta (antes "moedas Uhuu"; simulação)
 export const PIX_SECONDS = 10 * 60
 
@@ -169,7 +169,8 @@ export function deriveCheckout(c, order) {
   const tickets = Math.max(0, subtotal - couponOff)
   const fee = round(tickets * 0.15)
   const insuranceValue = round(subtotal * INSURANCE_RATE)
-  const clubValue = round(CLUB_PER_TICKET * count)
+  const clubPricePerTicket = EVENT.club.pricePerTicket
+  const clubValue = round(clubPricePerTicket * count)
   const insurance = c.insurance ? insuranceValue : 0
   const club = c.club ? clubValue : 0
   const delivery = DELIVERY.find((d) => d.id === c.delivery)
@@ -196,6 +197,7 @@ export function deriveCheckout(c, order) {
     subtotal,
     fee,
     insuranceValue,
+    clubPricePerTicket,
     clubValue,
     insurance,
     club,

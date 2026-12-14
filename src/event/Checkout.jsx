@@ -580,6 +580,7 @@ function ServicesBlock({ children }) {
 function ServiceCard({ id, color, tint, iconBg, icon, title, titleOn = title, value, on, onChange, moreLabel, lessLabel, footer, switchColor = color, defaultOpen = false, children }) {
   const [open, setOpen] = useState(defaultOpen)
   const bodyId = `${id}-detalhes`
+  const footerId = `${id}-condicoes`
   const fg = on ? 'text-white' : 'text-ink'
   return (
     <div id={`etapa-${id}`} className="scroll-mt-24 rounded-2xl border p-4 transition-colors md:px-6" style={{ borderColor: color, backgroundColor: on ? color : tint }}>
@@ -599,7 +600,7 @@ function ServiceCard({ id, color, tint, iconBg, icon, title, titleOn = title, va
         {/* Checkbox (antes era interruptor): desmarcado, quadrado branco com borda na cor do serviço;
             marcado, quadrado branco com o check na cor do serviço sobre o card colorido. Área de toque de 44px. */}
         <label className="relative inline-flex size-11 shrink-0 cursor-pointer items-center justify-center">
-          <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} aria-label={`Adicionar ${title}`} className="peer sr-only" />
+          <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} aria-label={`Adicionar ${title}`} aria-describedby={footer ? footerId : undefined} className="peer sr-only" />
           <span
             className="flex size-7 items-center justify-center rounded-md border-2 bg-white transition peer-focus-visible:ring-2 peer-focus-visible:ring-offset-2"
             style={{ borderColor: on ? '#ffffff' : switchColor, color, '--tw-ring-color': on ? '#ffffff' : switchColor }}
@@ -609,6 +610,7 @@ function ServiceCard({ id, color, tint, iconBg, icon, title, titleOn = title, va
           </span>
         </label>
       </div>
+      {footer && <p id={footerId} className="mt-3 rounded-[14px] border border-line bg-body px-3 py-2.5 font-ui text-sm leading-5 text-ink-2 sm:text-base sm:leading-6">{footer}</p>}
       <button
         type="button"
         onClick={() => setOpen(!open)}
@@ -627,8 +629,6 @@ function ServiceCard({ id, color, tint, iconBg, icon, title, titleOn = title, va
           {children}
         </div>
       )}
-      {/* Aceite em bloco próprio para facilitar a leitura (Figma 10587:187681): fundo claro, borda cinza, raio 14 */}
-      {footer && <p className="mt-3 rounded-[14px] border border-line bg-body px-3 py-2.5 font-ui text-sm leading-5 text-ink-2 sm:text-base sm:leading-6">{footer}</p>}
     </div>
   )
 }
@@ -769,7 +769,6 @@ function InsuranceStep({ c, t, dispatch, warn = false }) {
 /* ---------------- Clube Planeta ---------------- */
 function ClubStep({ c, t, order, dispatch }) {
   const [info, setInfo] = useState(false)
-  const per = t.clubValue / Math.max(1, order.count)
   const on = !!c.club
   return (
     <ServiceCard
@@ -784,6 +783,12 @@ function ClubStep({ c, t, order, dispatch }) {
       onChange={(v) => dispatch({ type: 'toggle', key: 'club', value: v })}
       moreLabel="Ver benefícios"
       lessLabel="Ocultar benefícios"
+      footer={
+        <>
+          Ao selecionar esta opção, você adiciona o Clube Planeta por {brl(t.clubPricePerTicket)} por ingresso, em cobrança única neste pedido.{' '}
+          Consulte os <TermLink href={UHUU_TERMS}>Termos de Uso da Uhuu</TermLink>.
+        </>
+      }
       // Pedido do marketing (10/12): o Clube Planeta já vem com os benefícios abertos
       defaultOpen
     >
@@ -795,7 +800,6 @@ function ClubStep({ c, t, order, dispatch }) {
         <Perk color="#ee3680">Vantagens administradas pela Uhuu</Perk>
       </ul>
       <p className="border-t border-line pt-3 text-xs leading-4 text-ink-3">
-        {brl(per)} por ingresso · {order.count} {order.count === 1 ? 'ingresso' : 'ingressos'} no pedido.{' '}
         <button type="button" onClick={() => setInfo(true)} className="font-semibold text-brand underline underline-offset-2 hover:no-underline">
           Saiba mais
         </button>
@@ -804,8 +808,8 @@ function ClubStep({ c, t, order, dispatch }) {
         <p>Benefícios e descontos exclusivos em eventos e ingressos participantes.</p>
         <p>Descontos em ingressos parceiros, prioridade na compra de eventos selecionados e vantagens administradas pela Uhuu.</p>
         <p>
-          Neste pedido: {brl(per)} por ingresso, total de {brl(t.clubValue)} para {order.count} {order.count === 1 ? 'ingresso' : 'ingressos'}. Regras de adesão e
-          elegibilidade precisam ser validadas.
+          Neste pedido: {brl(t.clubPricePerTicket)} por ingresso, com cobrança única de {brl(t.clubValue)} para {order.count}{' '}
+          {order.count === 1 ? 'ingresso' : 'ingressos'}.
         </p>
       </InfoDialog>
     </ServiceCard>

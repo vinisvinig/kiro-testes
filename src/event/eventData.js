@@ -209,6 +209,8 @@ export function occupiedFor(sessionId) {
 export const EVENT = {
   slug: EVENT_SLUG,
   title: 'O estranho mundo de Jack de Tim Burton',
+  // Dados de demonstração do clube vinculado ao evento.
+  club: { pricePerTicket: 190 },
   period: '14/11/26 a 27/11/26',
   hero: asset('hero-2.png'),
   rangeLabel: '14 a 27 de novembro',
