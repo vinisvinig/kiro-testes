@@ -282,12 +282,13 @@ export const InfoBanner = ({ children, title }) => (
 /* ------------------------------------------------------------------ */
 /* Mapa referencial do evento (Figma "Mapa referencial do evento")     */
 /* ------------------------------------------------------------------ */
-// Áreas da imagem public/figma/mapa-estadio-setores.png (mesmos nomes dos setores da compra), usadas no texto alternativo
+// Áreas do mapa usado no protótipo, incluídas no texto alternativo.
 const MAP_BLOCKS = [
   { label: 'Pista Premium', sector: 'pista-premium', cls: 'bg-[#fcd34d]', star: true },
   { label: 'Área Exclusiva', sector: 'area-exclusiva', cls: 'bg-[#fcd34d]', star: true },
   { label: 'Cadeira Coberta', sector: 'cadeira-coberta', cls: 'bg-[#c4b5fd]' },
   { label: 'Área VIP', sector: 'area-vip', cls: 'bg-[#f0abfc]' },
+  { label: 'Camarotes', sector: 'camarotes', cls: 'bg-[#c9e1c7]' },
 ]
 
 /**
@@ -295,20 +296,10 @@ const MAP_BLOCKS = [
  * sabendo qual setor quer. A versão interativa (clicar no setor abre a lista; setor aberto em destaque)
  * ficou comentada abaixo; para reativar, volte a aceitar { onPick, active } e use os trechos comentados.
  */
-const MAP_SRC = asset('mapa-estadio-setores.png')
-const MAP_ALT = `Mapa do local: palco à frente; setores ${MAP_BLOCKS.map((b) => b.label).join(', ')}`
+const MAP_SRC = asset('mapa-estadio-com-camarotes.png')
+const MAP_ALT = `Mapa ilustrativo do evento: palco à frente; setores ${MAP_BLOCKS.map((b) => b.label).join(', ')}`
 
-function MapCamarotesNote() {
-  return (
-    <p className="mt-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-center font-ui text-xs leading-4 text-ink-2">
-      <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
-        <Ico name="star" className="size-4" />
-        Camarotes
-      </span>
-      <span>Localização a confirmar</span>
-    </p>
-  )
-}
+const MAP_NOTE = 'Mapa ilustrativo dos setores do evento.'
 
 /**
  * "Visão geral do local". Clicar no mapa abre o pop-up grande (só visualização).
@@ -323,7 +314,7 @@ export function VenueMap({ compact = false }) {
       src={MAP_SRC}
       alt={MAP_ALT}
       loading="lazy"
-      // Tamanho real da imagem: reserva o espaço antes de carregar, senão a página "pula" e os atalhos param fora do bloco
+      // A proporção da imagem reserva espaço antes de carregar.
       width={632}
       height={316}
       draggable={false}
@@ -336,7 +327,7 @@ export function VenueMap({ compact = false }) {
       {/* Nota fora da caixa da imagem, logo abaixo do título */}
       <p className="mt-3 flex items-start gap-1 font-ui text-[10px] leading-[14px] text-ink-3">
         <Ico name="info" className="mt-px size-3 shrink-0" />
-        Este mapa referencial do evento apresenta somente a localização dos setores.
+        {MAP_NOTE}
       </p>
       {/* Coluna direita (desktop, Figma 10470:207527): botão "Visualizar mapa" entre o título e o mapa, abre o pop-up */}
       {compact && (
@@ -360,7 +351,6 @@ export function VenueMap({ compact = false }) {
         ) : (
           <TipMap>{img}</TipMap>
         )}
-        <MapCamarotesNote />
       </div>
       <MapDialog open={open} onClose={() => setOpen(false)} />
     </Card>
@@ -414,13 +404,12 @@ export function MapDialog({ open, onClose }) {
       {/* Nota logo abaixo do título, como no card */}
       <p className="mt-2 flex items-start gap-1 font-ui text-xs text-ink-3">
         <Ico name="info" className="mt-0.5 size-3.5 shrink-0" />
-        Este mapa referencial do evento apresenta somente a localização dos setores.
+        {MAP_NOTE}
       </p>
       <div className="mt-6 rounded-3xl border border-line bg-body p-4 md:p-8">
         <TipMap>
           <img src={MAP_SRC} alt={MAP_ALT} width={632} height={316} draggable={false} className="h-auto w-full select-none" />
         </TipMap>
-        <MapCamarotesNote />
       </div>
     </Dialog>
   )
