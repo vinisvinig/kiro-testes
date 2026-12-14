@@ -250,20 +250,17 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
             </div>
           </div>
 
-          {/* Resumo fixo na lateral, com rolagem própria para chegar ao cupom (pedido de 11/12) */}
-          <aside className="flex flex-col gap-4 lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain lg:rounded-[32px]">
-            {/* Mesmo card mesclado do celular, com o tempo da reserva no topo (Figma 10635:226072 "Seus ingressos"); cupom dentro do card */}
-            <div className="hidden lg:block">
-              <MobileOrderCard
-                id={SUMMARY_ID}
-                t={t}
-                order={order}
-                remaining={remaining}
-                onRemoveCourtesy={removeCourtesy}
-                onRemoveLine={removeLine}
-                coupon={<Coupons c={c} t={t} order={order} dispatch={dispatch} embedded />}
-              />
-            </div>
+          {/* No desktop, o resumo fica no início da coluna e rola junto com a página. */}
+          <aside className="hidden min-w-0 self-start lg:block">
+            <MobileOrderCard
+              id={SUMMARY_ID}
+              t={t}
+              order={order}
+              remaining={remaining}
+              onRemoveCourtesy={removeCourtesy}
+              onRemoveLine={removeLine}
+              coupon={<Coupons c={c} t={t} order={order} dispatch={dispatch} embedded />}
+            />
           </aside>
         </div>
       </div>
