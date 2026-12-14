@@ -397,10 +397,15 @@ function Sectors({ order, dispatch, session, onMap, progress = null }) {
                 <Collapse open={open} className="flex flex-col gap-2 pt-2">
                   {[...avail, ...it.members.filter((m) => m.soldOut)].map((m) => {
                     const subOpen = order.open === m.id
+                    const quantities = order.qty[keyOf(order.sessionId, m.id)]
+                    const selectedFare = faresFor(m, session).find((fare) => quantities?.[fare.id] > 0)
                     return (
                       <div key={m.id} id={`item-${m.id}`} className="scroll-mt-28">
                         <SectorRow
                           sector={m}
+                          session={session}
+                          price={selectedFare?.price}
+                          priceLabel={selectedFare ? '' : 'A partir de'}
                           sub={`Valor do camarote inteiro, para até ${m.capacity} pessoas`}
                           small
                           open={subOpen}
@@ -484,6 +489,7 @@ function SectorRow({ sector, session, open, onToggle, onInfo, count, price, pric
   const icon = sector.kind === 'assento' ? 'seat' : sector.kind === 'camarote' || sector.id === 'camarotes' ? 'star' : 'ticket'
   const disabled = sector.soldOut
   const value = price ?? minFare(sector, session)
+  const showStartingPrice = Boolean(priceLabel)
   return (
     <div
       className={`relative flex w-full items-center gap-3 rounded-2xl border px-4 text-left transition md:gap-4 ${small ? 'py-2.5' : 'py-3'} ${
@@ -532,9 +538,9 @@ function SectorRow({ sector, session, open, onToggle, onInfo, count, price, pric
         <>
           {/* Coluna de preço limitada: quando aperta, quem quebra é o "+taxa a partir de", não o nome do setor nem as tags */}
           <span className="pointer-events-none flex min-w-0 max-w-[36%] flex-col items-end text-right">
-            {!small && <span className="font-ui text-[11px] text-ink-3">{priceLabel}</span>}
+            {showStartingPrice && <span className="font-ui text-[11px] text-ink-3">{priceLabel}</span>}
             <span className={`${small ? 'text-base' : 'text-lg'} font-bold leading-6 text-brand`}>{brl(value)}</span>
-            <Fee value={value} from={!small} />
+            <Fee value={value} from={showStartingPrice} />
           </span>
           <span className="pointer-events-none flex size-9 items-center justify-center rounded-full bg-body-3 text-ink">
             <Ico name="expand" className={`size-5 transition-transform ${open ? 'rotate-180' : ''}`} />

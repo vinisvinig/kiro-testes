@@ -159,8 +159,11 @@ export const SECTOR_GROUPS = {
 /** Tarifas disponíveis em todos os setores. */
 export function faresFor(sector, session) {
   const full = sector.base * (session?.mult ?? 1)
-  // Camarote: vende o espaço inteiro, numa tarifa só
-  if (sector.kind === 'camarote') return [{ id: 'camarote', name: `Reservar ${sector.name}`, price: full }]
+  // A tarifa se aplica ao camarote inteiro.
+  if (sector.kind === 'camarote') return [
+    { id: 'camarote', name: 'Inteira', price: full },
+    { id: 'meia', name: 'Meia-entrada', price: full / 2 },
+  ]
   return [
     { id: 'inteira', name: 'Inteira', desc: 'Valor integral', price: full },
     { id: 'meia', name: 'Meia-entrada estudante', desc: 'Comprovação na entrada', price: full / 2 },
