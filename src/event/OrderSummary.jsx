@@ -185,7 +185,7 @@ function SummaryLine({ line: l, onRemove, onPending, coupons = null }) {
           aria-label="Remover a cortesia do pedido"
           className="flex size-[38px] shrink-0 items-center justify-center rounded-lg border border-danger bg-[#fef2f2] text-danger hover:brightness-95"
         >
-          <Ico name="trash" className="size-4" />
+          <Ico name="trash" className="size-3" />
         </button>
       </li>
     )
@@ -237,7 +237,7 @@ function SummaryLine({ line: l, onRemove, onPending, coupons = null }) {
         aria-label={`Remover ${what} de ${l.sector.name}, ${sessionTitle(l.session)}`}
         className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-danger text-danger hover:bg-[#fef2f2]"
       >
-        <Ico name="trash" className="size-4" />
+        <Ico name="trash" className="size-3" />
       </button>
     </li>
   )
