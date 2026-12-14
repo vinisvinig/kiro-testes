@@ -718,7 +718,7 @@ function FreeBody({ sector, order, dispatch, session }) {
             dispatch({ type: 'qty', sector: sector.id, fare: f.id, n: v })
           }
           return (
-            <li key={f.id} className={`first:rounded-t-xl last:rounded-b-xl transition-colors ${n > 0 || open ? 'bg-brand-0' : ''}`}>
+            <li key={f.id} className={`first:rounded-t-xl last:rounded-b-xl transition-colors ${n > 0 || open ? 'bg-[#fffbfd]' : ''}`}>
               {/* Celular (Figma 9986:126783): tarifa e preço na mesma linha, quantidade abaixo à direita, sem ícone */}
               <div className="flex flex-col items-end gap-2 p-3 md:flex-row md:items-center md:gap-3 md:p-4">
                 <Ico name="ticket" className="hidden size-6 text-ink md:block" />
