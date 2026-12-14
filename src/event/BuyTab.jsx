@@ -395,14 +395,13 @@ function Sectors({ order, dispatch, session, onMap, progress = null }) {
                   count={count}
                 />
                 <Collapse open={open} className="flex flex-col gap-2 pt-2">
-                  <p className="px-1 font-ui text-xs leading-4 text-ink-3">{g.desc}. Escolha o camarote:</p>
                   {[...avail, ...it.members.filter((m) => m.soldOut)].map((m) => {
                     const subOpen = order.open === m.id
                     return (
                       <div key={m.id} id={`item-${m.id}`} className="scroll-mt-28">
                         <SectorRow
                           sector={m}
-                          sub={`Até ${m.capacity} pessoas`}
+                          sub={`Valor do camarote inteiro, para até ${m.capacity} pessoas`}
                           small
                           open={subOpen}
                           onToggle={() => dispatch({ type: 'open', id: subOpen ? g.id : m.id })}
@@ -725,7 +724,7 @@ function FreeBody({ sector, order, dispatch, session }) {
                 <div className="flex w-full min-w-0 flex-1 items-start gap-3 md:items-center">
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <p className="text-sm font-bold leading-5 text-ink md:text-base md:font-semibold">{f.name}</p>
-                    <p className="text-xs leading-4 text-ink-2 md:font-ui md:text-ink-3">{f.desc}</p>
+                    {f.desc && <p className="text-xs leading-4 text-ink-2 md:font-ui md:text-ink-3">{f.desc}</p>}
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
                     <p className="text-sm font-bold leading-5 text-ink">{brl(f.price)}</p>

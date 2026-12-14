@@ -152,7 +152,6 @@ export const SECTOR_GROUPS = {
     id: 'camarotes',
     name: 'Camarotes',
     badge: 'Camarote fechado',
-    desc: 'Valor por camarote, para o grupo todo',
     info: ['Espaço privativo para o seu grupo, com vista lateral do palco', 'Open bar de cerveja, refrigerante e água', 'Banheiro e entrada exclusivos (Portão 4)', 'O valor é do camarote inteiro, não por pessoa'],
   },
 }
@@ -161,7 +160,7 @@ export const SECTOR_GROUPS = {
 export function faresFor(sector, session) {
   const full = sector.base * (session?.mult ?? 1)
   // Camarote: vende o espaço inteiro, numa tarifa só
-  if (sector.kind === 'camarote') return [{ id: 'camarote', name: `Reservar ${sector.name}`, desc: `Valor do camarote inteiro, para até ${sector.capacity} pessoas`, price: full }]
+  if (sector.kind === 'camarote') return [{ id: 'camarote', name: `Reservar ${sector.name}`, price: full }]
   return [
     { id: 'inteira', name: 'Inteira', desc: 'Valor integral', price: full },
     { id: 'meia', name: 'Meia-entrada estudante', desc: 'Comprovação na entrada', price: full / 2 },

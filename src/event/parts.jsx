@@ -298,6 +298,18 @@ const MAP_BLOCKS = [
 const MAP_SRC = asset('mapa-estadio-setores.png')
 const MAP_ALT = `Mapa do local: palco à frente; setores ${MAP_BLOCKS.map((b) => b.label).join(', ')}`
 
+function MapCamarotesNote() {
+  return (
+    <p className="mt-3 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-center font-ui text-xs leading-4 text-ink-2">
+      <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+        <Ico name="star" className="size-4" />
+        Camarotes
+      </span>
+      <span>Localização a confirmar</span>
+    </p>
+  )
+}
+
 /**
  * "Visão geral do local". Clicar no mapa abre o pop-up grande (só visualização).
  * `compact`: versão da coluna direita, abaixo do resumo (Figma 10470:207527: card 360, padding 32, mapa com padding 24).
@@ -348,6 +360,7 @@ export function VenueMap({ compact = false }) {
         ) : (
           <TipMap>{img}</TipMap>
         )}
+        <MapCamarotesNote />
       </div>
       <MapDialog open={open} onClose={() => setOpen(false)} />
     </Card>
@@ -407,6 +420,7 @@ export function MapDialog({ open, onClose }) {
         <TipMap>
           <img src={MAP_SRC} alt={MAP_ALT} width={632} height={316} draggable={false} className="h-auto w-full select-none" />
         </TipMap>
+        <MapCamarotesNote />
       </div>
     </Dialog>
   )
