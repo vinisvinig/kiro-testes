@@ -130,7 +130,8 @@ export const sessionTitle = (s) => (s.kind === 'passaporte' ? `Passaporte ${s.la
 // info: o que o setor tem e cobre (ícone de informação ao lado do nome, pedido do diretor em 10/12)
 export const SECTORS = [
   { id: 'pista-premium', name: 'Pista Premium', kind: 'livre', lot: 'LOTE 1', base: 195.5,
-    info: ['Em pé, na frente do palco', 'Bares e banheiros exclusivos da pista', 'Entrada pelo Portão 2', 'Não dá acesso às áreas cobertas'] },
+    info: ['Em pé, na frente do palco', 'Bares e banheiros exclusivos da pista', 'Entrada pelo Portão 2'],
+    restriction: 'Não dá acesso às áreas cobertas' },
   { id: 'area-exclusiva', name: 'Área Exclusiva', kind: 'livre', lot: 'LOTE 1', base: 178,
     info: ['Em pé, logo atrás da Pista Premium', 'Área com cobertura parcial', 'Entrada pelo Portão 3'] },
   // Área VIP só aparece esgotada (antes havia também uma Área VIP à venda, o que confundia no teste)

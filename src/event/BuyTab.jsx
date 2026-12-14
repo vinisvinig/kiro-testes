@@ -360,7 +360,7 @@ function Sectors({ order, dispatch, session, onMap, progress = null }) {
   }
   const ordered = [...items.filter((i) => !i.soldOut), ...items.filter((i) => i.soldOut)]
   const body = (s) =>
-    s.kind === 'assento' ? <SeatBody sector={s} order={order} dispatch={dispatch} session={session} nested /> : <FreeBody sector={s} order={order} dispatch={dispatch} session={session} nested />
+    s.kind === 'assento' ? <SeatBody sector={s} order={order} dispatch={dispatch} session={session} nested /> : <FreeBody sector={s} order={order} dispatch={dispatch} session={session} />
   const hint = progress && <CourtesyHint progress={progress} onRestore={() => dispatch({ type: 'courtesy', on: true })} />
   return (
     <Card>
@@ -461,6 +461,12 @@ function SectorInfoDialog({ sector, onClose }) {
                 {t}
               </li>
             ))}
+            {sector.restriction && (
+              <li className="flex items-start gap-3 font-ui text-sm leading-5 text-ink-2">
+                <Ico name="closeRound" className="mt-0.5 size-4 text-danger" />
+                {sector.restriction}
+              </li>
+            )}
           </ul>
           <button type="button" onClick={onClose} className="mt-6 w-full rounded-full bg-brand py-3 font-ui text-[15px] font-semibold text-white hover:brightness-110">
             Entendi
@@ -505,19 +511,19 @@ function SectorRow({ sector, session, open, onToggle, onInfo, count, price, pric
             {count > 0 && <span className="whitespace-nowrap rounded-full bg-brand-0 px-2 py-0.5 font-ui text-[10px] font-semibold text-brand">{count} selecionado{count > 1 ? 's' : ''}</span>}
           </span>
         )}
-        {/* Ícone de informação numa linha própria, acima do nome (pedido de 14/12) */}
-        {onInfo && (
-          <button
-            type="button"
-            onClick={onInfo}
-            aria-label={`O que inclui o setor ${sector.name}`}
-            className="pointer-events-auto relative z-10 -ml-1.5 mb-0.5 flex size-7 items-center justify-center rounded-full text-ink-3 hover:bg-body-3 hover:text-ink"
-          >
-            <Ico name="info" className="size-[18px]" />
-          </button>
-        )}
         <span className={`block break-words ${small ? 'text-base' : 'text-lg'} font-semibold leading-6 ${disabled ? 'text-ink-3' : 'text-ink'}`}>
           {sector.name}
+          {onInfo && (
+            <button
+              type="button"
+              onClick={onInfo}
+              aria-haspopup="dialog"
+              aria-label={`Informações sobre o setor ${sector.name}`}
+              className="pointer-events-auto relative z-10 -my-1 ml-1 inline-flex size-7 items-center justify-center rounded-full align-middle text-ink-3 hover:bg-body-3 hover:text-ink"
+            >
+              <Ico name="info" className="size-[18px]" />
+            </button>
+          )}
         </span>
         <span className="block font-ui text-xs leading-4 text-ink-3">{sub ?? lotLabel(sector)}</span>
       </span>
@@ -681,8 +687,10 @@ const HolderBadge = ({ holder }) => (
 )
 
 /* Setor livre (pista / sem assento) */
-function FreeBody({ sector, order, dispatch, session, nested = false }) {
+function FreeBody({ sector, order, dispatch, session }) {
+  const titleId = useId()
   const fares = faresFor(sector, session)
+  const hasMultipleFares = fares.length > 1
   const k = keyOf(order.sessionId, sector.id)
   const q = order.qty[k] || {}
   const room = roomIn(order, sector.id)
@@ -690,67 +698,74 @@ function FreeBody({ sector, order, dispatch, session, nested = false }) {
   const [fresh, setFresh] = useState(null)
 
   return (
-    <div className={nested ? 'flex flex-col gap-2' : 'flex flex-col gap-3 rounded-2xl border border-line bg-body-2 p-3 md:p-4'}>
-      {fares.map((f) => {
-        const n = q[f.id] || 0
-        const holders = f.validator ? (order.holders[`${k}|${f.id}`] || []).slice(0, n) : []
-        // Com um ingresso pendente nesta tarifa, o + espera a validação (um titular por vez)
-        const open = holders.some((h) => !h)
-        const change = (v) => {
-          if (f.validator && v > n) {
-            setFresh(`${k}|${f.id}#${n}`)
-            return dispatch({ type: 'benefitAdd', sector: sector.id, fare: f.id })
+    <section aria-labelledby={hasMultipleFares ? titleId : undefined} className="flex flex-col gap-2">
+      {hasMultipleFares && (
+        <h3 id={titleId} className="px-1 pt-2 text-base font-semibold leading-5 text-ink">
+          Tipos de ingresso
+        </h3>
+      )}
+      <ul className="divide-y divide-line rounded-xl border border-line bg-white">
+        {fares.map((f) => {
+          const n = q[f.id] || 0
+          const holders = f.validator ? (order.holders[`${k}|${f.id}`] || []).slice(0, n) : []
+          // Com um ingresso pendente nesta tarifa, o + espera a validação (um titular por vez)
+          const open = holders.some((h) => !h)
+          const change = (v) => {
+            if (f.validator && v > n) {
+              setFresh(`${k}|${f.id}#${n}`)
+              return dispatch({ type: 'benefitAdd', sector: sector.id, fare: f.id })
+            }
+            dispatch({ type: 'qty', sector: sector.id, fare: f.id, n: v })
           }
-          dispatch({ type: 'qty', sector: sector.id, fare: f.id, n: v })
-        }
-        return (
-          <div key={f.id} className={`rounded-2xl border bg-white transition ${n > 0 || open ? 'border-brand' : 'border-line'}`}>
-            {/* Celular (Figma 9986:126783): tarifa e preço na mesma linha, quantidade abaixo à direita, sem ícone */}
-            <div className="flex flex-col items-end gap-3 p-4 md:flex-row md:items-center">
-              <Ico name="ticket" className="hidden size-6 text-ink md:block" />
-              <div className="flex w-full min-w-0 flex-1 items-start gap-3 md:items-center">
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <p className="text-sm font-bold leading-5 text-ink md:text-base md:font-semibold">{f.name}</p>
-                  <p className="text-xs leading-4 text-ink-2 md:font-ui md:text-ink-3">{f.desc}</p>
+          return (
+            <li key={f.id} className={`first:rounded-t-xl last:rounded-b-xl transition-colors ${n > 0 || open ? 'bg-brand-0' : ''}`}>
+              {/* Celular (Figma 9986:126783): tarifa e preço na mesma linha, quantidade abaixo à direita, sem ícone */}
+              <div className="flex flex-col items-end gap-2 p-3 md:flex-row md:items-center md:gap-3 md:p-4">
+                <Ico name="ticket" className="hidden size-6 text-ink md:block" />
+                <div className="flex w-full min-w-0 flex-1 items-start gap-3 md:items-center">
+                  <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <p className="text-sm font-bold leading-5 text-ink md:text-base md:font-semibold">{f.name}</p>
+                    <p className="text-xs leading-4 text-ink-2 md:font-ui md:text-ink-3">{f.desc}</p>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
+                    <p className="text-sm font-bold leading-5 text-ink">{brl(f.price)}</p>
+                    <Fee value={f.price} as="p" />
+                  </div>
                 </div>
-                <div className="flex shrink-0 flex-col items-end gap-0.5 text-right">
-                  <p className="text-sm font-bold leading-5 text-ink">{brl(f.price)}</p>
-                  <Fee value={f.price} as="p" />
+                <Stepper label={f.name} value={n} canAdd={room > 0 && !open} onChange={change} />
+              </div>
+              {holders.length > 0 && (
+                <div className="flex flex-col gap-2 px-3 pb-3 md:px-4 md:pb-4">
+                  {holders.map((h, i) =>
+                    h ? (
+                      <HolderBadge key={h.key} holder={h} />
+                    ) : (
+                      <PendingTicket
+                        key={`p${i}`}
+                        id={`${k}|${f.id}#${i}`}
+                        title={`${i + 1}º ingresso · ${f.name}`}
+                        onRemove={() => dispatch({ type: 'removeLine', key: k, fare: f.id, holder: i })}
+                      >
+                        <HolderForm
+                          validator={f.validator}
+                          used={usedHolders(order)}
+                          autoFocus={fresh === `${k}|${f.id}#${i}`}
+                          onValid={(holder) => {
+                            dispatch({ type: 'holderSet', sector: sector.id, fare: f.id, index: i, holder })
+                            setFresh(null)
+                          }}
+                        />
+                      </PendingTicket>
+                    ),
+                  )}
                 </div>
-              </div>
-              <Stepper label={f.name} value={n} canAdd={room > 0 && !open} onChange={change} />
-            </div>
-            {holders.length > 0 && (
-              <div className="flex flex-col gap-2 px-3 pb-3 md:px-4 md:pb-4">
-                {holders.map((h, i) =>
-                  h ? (
-                    <HolderBadge key={h.key} holder={h} />
-                  ) : (
-                    <PendingTicket
-                      key={`p${i}`}
-                      id={`${k}|${f.id}#${i}`}
-                      title={`${i + 1}º ingresso · ${f.name}`}
-                      onRemove={() => dispatch({ type: 'removeLine', key: k, fare: f.id, holder: i })}
-                    >
-                      <HolderForm
-                        validator={f.validator}
-                        used={usedHolders(order)}
-                        autoFocus={fresh === `${k}|${f.id}#${i}`}
-                        onValid={(holder) => {
-                          dispatch({ type: 'holderSet', sector: sector.id, fare: f.id, index: i, holder })
-                          setFresh(null)
-                        }}
-                      />
-                    </PendingTicket>
-                  ),
-                )}
-              </div>
-            )}
-          </div>
-        )
-      })}
-      <Note className={nested ? 'px-1 pt-1' : ''}>{sector.kind === 'camarote' ? 'Um camarote por pedido, em cada data.' : `Limite de ${SECTOR_LIMIT} ingressos por pedido neste setor, em cada data.`}</Note>
-    </div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      <Note className="px-1 pt-1">{sector.kind === 'camarote' ? 'Um camarote por pedido, em cada data.' : `Limite de ${SECTOR_LIMIT} ingressos por pedido neste setor, em cada data.`}</Note>
+    </section>
   )
 }
 

@@ -548,8 +548,11 @@ const TermLink = ({ href, children }) => (
 /** Aceite dos termos da compra, acima do botão final (Figma 9569:41706). */
 const PurchaseTerms = ({ action }) => (
   <p className="mt-4 rounded-lg border border-line bg-white px-3 py-2.5 text-base leading-6 text-ink">
-    Ao clicar em {action} eu declaro que li e tenho conhecimento e concordo com os <TermLink href={UHUU_TERMS}>Termos de Uso</TermLink>,{' '}
-    <TermLink href={UHUU_PRIVACY}>Políticas de Privacidade</TermLink> e <TermLink href={UHUU_CANCEL}>Política de Cancelamento</TermLink>.
+    Ao clicar em “{action}”, você concorda com os <TermLink href={UHUU_TERMS}>Termos de Uso</TermLink> e a{' '}
+    <TermLink href={UHUU_CANCEL}>Política de Cancelamento</TermLink>.
+    <span className="mt-1 block">
+      Para entender como seus dados pessoais são tratados, consulte nossa <TermLink href={UHUU_PRIVACY}>Política de Privacidade</TermLink>.
+    </span>
   </p>
 )
 
@@ -747,8 +750,11 @@ function InsuranceStep({ c, t, dispatch, warn = false }) {
       )}
       {/* Aceite dos termos sempre visível (pedido do PO) */}
       <p className="mt-3 rounded-[14px] border border-line bg-white px-3 py-2.5 font-ui text-xs leading-4 text-ink-2 sm:text-sm sm:leading-5">
-        Ao escolher proteger, eu declaro que li e concordo com os <TermLink href={INSURANCE_TERMS}>Termos e Condições</TermLink> do seguro e com os{' '}
-        <TermLink href={INSURANCE_PRIVACY}>Termos de Privacidade de Dados e Demais Disposições do Seguro</TermLink>.
+        Ao escolher proteger seus ingressos, você contrata o Seguro Ingresso e concorda com seus{' '}
+        <TermLink href={INSURANCE_TERMS}>Termos e Condições</TermLink>.
+        <span className="mt-1 block">
+          Consulte a <TermLink href={INSURANCE_PRIVACY}>Política de Privacidade do seguro</TermLink> para saber como seus dados pessoais são tratados.
+        </span>
       </p>
       <InfoDialog open={info} onClose={() => setInfo(false)} title="Sobre o seguro MetLife">
         <div className="flex flex-col gap-6 font-sans text-base leading-6">
@@ -836,10 +842,9 @@ function DeliveryStep({ c, dispatch, alert, warn = false }) {
       summary={chosen ? `${chosen.name} · ${chosen.price ? brl(chosen.price) : 'Sem custo'}${express && addr ? ` · ${addr.street}` : ''}${pickupMode && point ? ` · ${point.name}` : ''}` : ''}
       onEdit={() => dispatch({ type: 'edit', step: 'entrega' })}
     >
-      <p className="font-ui text-xs text-ink-2">As modalidades disponíveis dependem do evento.</p>
       {/* Celular (1 coluna): o painel (local de retirada / endereço) fica logo abaixo do cartão escolhido.
           Desktop (2 colunas): os dois cartões lado a lado e o painel embaixo, ocupando a largura toda. */}
-      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         <div className="contents" role="radiogroup" aria-label="Modalidade de entrega">
           {DELIVERY.map((d) => {
             const on = c.delivery === d.id
