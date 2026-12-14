@@ -2,7 +2,7 @@
 // Etapas: Seguro → Clube Planeta → Entrega → Pagamento. Cada uma só abre quando a anterior é respondida;
 // as já respondidas viram um resumo com "Editar".
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { EVENT, comboDetail, sessionTitle } from './eventData.js'
+import { EVENT, comboDetail, maskCpf, sessionTitle } from './eventData.js'
 import {
   DELIVERY,
   CARD_PROCESSING_FEE,
@@ -62,6 +62,11 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
     scrollToId('etapa-seguro')
   }
   useEffect(() => setWarnInsurance(false), [c.insuranceChoice])
+  const [warnClub, setWarnClub] = useState(false)
+  const askClub = () => {
+    setWarnClub(true)
+    scrollToId('etapa-clube')
+  }
   // Mesmo alerta amarelo para o pagamento: tocou em "Pagar" no Resumo sem escolher Pix/cartão (ou com o cartão incompleto)
   const [warnPayment, setWarnPayment] = useState(false)
   const cardValid = Object.keys(cardErrors(card)).length === 0
@@ -69,6 +74,7 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
   const [confirmed, setConfirmed] = useState(false)
   useEffect(() => setConfirmed(false), [c.method, c.installments, card])
   const confirm = (e) => {
+    if (t.clubPending) return askClub()
     if (c.method === 'cartao' && !cardValid) return setCardTouched({ number: true, name: true, expiry: true, cvv: true })
     // A etapa só minimiza, sem rolar sozinha (pedido do teste: rolagem automática deixava as pessoas perdidas)
     setConfirmed(true)
@@ -84,6 +90,7 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
   /** "Pagar" no fim do Resumo (celular): se falta algo, sinaliza em amarelo a etapa pendente e rola até ela. */
   const payFromSummary = () => {
     if (!c.insuranceChoice) return askInsurance()
+    if (t.clubPending) return askClub()
     if (!c.deliveryDone) return lockedPayment()
     if (c.method === 'cartao') setCardTouched({ number: true, name: true, expiry: true, cvv: true })
     setConfirmed(false)
@@ -93,6 +100,8 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
   // Mensagem amarela abaixo do botão, enquanto a pendência sinalizada não for resolvida
   const summaryWarn = warnInsurance
     ? 'Escolha se quer proteger seus ingressos para continuar.'
+    : warnClub && t.clubPending
+    ? 'Selecione os ingressos do Clube Planeta e salve os dados dos portadores.'
     : warnDelivery
     ? 'Selecione uma modalidade de entrega para continuar.'
     : warnPayment
@@ -126,7 +135,7 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
       method,
       total: method === 'cartao' ? t.cardTotal : t.total,
       insurance: !!c.insurance,
-      club: !!c.club,
+      club: t.clubCount > 0,
       delivery: c.delivery,
       pickup: c.delivery === 'bilheteria' ? (EVENT.pickup || []).find((p) => p.id === c.pickup) : null,
       tickets: order.count,
@@ -134,6 +143,7 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
 
   const pay = (method, card) => {
     if (!c.insuranceChoice) return askInsurance()
+    if (t.clubPending) return askClub()
     setStatus('processing')
     setTimeout(() => {
       // Teste com usuários: o cartão 7777 7777 7777 7777 simula pagamento recusado (qualquer validade, CVV e nome).
@@ -162,6 +172,7 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
 
   const genPix = () => {
     if (!c.insuranceChoice) return askInsurance()
+    if (t.clubPending) return askClub()
     setPix('generating') // a tela do Pix rola para o topo ao abrir (useScrollTopOnMount)
     setTimeout(() => setPix({ code: pixCode(t.total), deadline: Date.now() + PIX_SECONDS * 1000 }), 1400)
   }
@@ -198,7 +209,7 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
             {/* Seguro e Clube Planeta num bloco só, com interruptor (Figma 10493:209144) */}
             <ServicesBlock>
               <InsuranceStep c={c} t={t} dispatch={dispatch} warn={warnInsurance} />
-              <ClubStep c={c} t={t} order={order} dispatch={dispatch} />
+              <ClubStep c={c} t={t} dispatch={dispatch} warn={warnClub && t.clubPending} />
             </ServicesBlock>
             <DeliveryStep c={c} dispatch={dispatch} alert={alertStep === 'entrega'} warn={warnDelivery} />
             <PaymentStep
@@ -577,7 +588,7 @@ function ServicesBlock({ children }) {
  * Um serviço: ícone, título, "Opcional/Adicionado · valor", interruptor e o link que mostra os detalhes.
  * Desligado: fundo claro e borda colorida. Ligado: card na cor do serviço com texto branco (Figma 10535:188865).
  */
-function ServiceCard({ id, color, tint, iconBg, icon, title, titleOn = title, value, on, onChange, moreLabel, lessLabel, footer, switchColor = color, defaultOpen = false, children }) {
+function ServiceCard({ id, color, tint, iconBg, icon, title, titleOn = title, priceLabel, on, onChange, moreLabel, lessLabel, footer, selection, switchColor = color, defaultOpen = false, children }) {
   const [open, setOpen] = useState(defaultOpen)
   const bodyId = `${id}-detalhes`
   const footerId = `${id}-condicoes`
@@ -593,8 +604,7 @@ function ServiceCard({ id, color, tint, iconBg, icon, title, titleOn = title, va
         <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4">
           <h3 className={`whitespace-nowrap text-base font-bold leading-6 max-[359px]:whitespace-normal sm:text-lg md:text-xl ${fg}`}>{on ? titleOn : title}</h3>
           <p className={`whitespace-nowrap font-ui text-xs leading-4 max-[339px]:whitespace-normal sm:text-sm sm:leading-5 ${on ? 'text-white' : 'text-ink-2'}`}>
-            {/* Celulares estreitos (< 380px): sem "no pedido", para caber numa linha */}
-            {on ? 'Adicionado' : 'Opcional'} · {brl(value)}<span className="max-[379px]:hidden"> no pedido</span>
+            {priceLabel}
           </p>
         </div>
         {/* Checkbox (antes era interruptor): desmarcado, quadrado branco com borda na cor do serviço;
@@ -629,6 +639,7 @@ function ServiceCard({ id, color, tint, iconBg, icon, title, titleOn = title, va
           {children}
         </div>
       )}
+      {selection}
     </div>
   )
 }
@@ -767,7 +778,7 @@ function InsuranceStep({ c, t, dispatch, warn = false }) {
 }
 
 /* ---------------- Clube Planeta ---------------- */
-function ClubStep({ c, t, order, dispatch }) {
+function ClubStep({ c, t, dispatch, warn = false }) {
   const [info, setInfo] = useState(false)
   const on = !!c.club
   return (
@@ -778,17 +789,42 @@ function ClubStep({ c, t, order, dispatch }) {
       iconBg="#fde8f1"
       icon="tag"
       title="Clube Planeta"
-      value={t.clubValue}
+      priceLabel={`${on ? 'Ativado' : 'Opcional'} · ${brl(t.clubPricePerTicket)} por ingresso`}
       on={on}
       onChange={(v) => dispatch({ type: 'toggle', key: 'club', value: v })}
       moreLabel="Ver benefícios"
       lessLabel="Ocultar benefícios"
       footer={
         <>
-          Ao selecionar esta opção, você adiciona o Clube Planeta por {brl(t.clubPricePerTicket)} por ingresso, em cobrança única neste pedido.{' '}
+          O Clube Planeta custa {brl(t.clubPricePerTicket)} por ingresso escolhido, em cobrança única neste pedido.{' '}
           Consulte os <TermLink href={UHUU_TERMS}>Termos de Uso da Uhuu</TermLink>.
         </>
       }
+      selection={on && (
+        <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-line bg-white p-4 text-ink">
+          <div>
+            <h4 className="text-base font-bold">Escolha os ingressos para o Clube Planeta</h4>
+            <p className="mt-1 font-ui text-xs text-ink-2">Informe os dados de um portador para cada ingresso escolhido. Use dados fictícios neste teste.</p>
+          </div>
+          <p className="font-ui text-sm font-semibold" aria-live="polite">
+            {t.clubCount} de {t.clubTickets.length} selecionados · {brl(t.clubValue)} no pedido
+          </p>
+          {warn && <p role="alert" className="font-ui text-sm font-semibold text-danger">
+            Selecione pelo menos um ingresso e salve os dados de todos os portadores escolhidos.
+          </p>}
+          {t.clubTickets.map(({ id, seat, fare, line }, index) => (
+            <ClubTicket
+              key={id}
+              label={`Ingresso ${index + 1} · ${line.sector.name}${seat ? ` · Assento ${seat}` : ''}`}
+              detail={[fare, sessionTitle(line.session)].filter(Boolean).join(' · ')}
+              selected={Object.hasOwn(c.clubHolders, id)}
+              holder={c.clubHolders[id]}
+              onSelect={(selected) => dispatch({ type: 'clubSelect', id, selected })}
+              onSave={(holder) => dispatch({ type: 'clubSave', id, holder })}
+            />
+          ))}
+        </div>
+      )}
       // Pedido do marketing (10/12): o Clube Planeta já vem com os benefícios abertos
       defaultOpen
     >
@@ -807,12 +843,68 @@ function ClubStep({ c, t, order, dispatch }) {
       <InfoDialog open={info} onClose={() => setInfo(false)} title="Sobre o Clube Planeta">
         <p>Benefícios e descontos exclusivos em eventos e ingressos participantes.</p>
         <p>Descontos em ingressos parceiros, prioridade na compra de eventos selecionados e vantagens administradas pela Uhuu.</p>
-        <p>
-          Neste pedido: {brl(t.clubPricePerTicket)} por ingresso, com cobrança única de {brl(t.clubValue)} para {order.count}{' '}
-          {order.count === 1 ? 'ingresso' : 'ingressos'}.
-        </p>
+        <p>Cobrança única de {brl(t.clubPricePerTicket)} por ingresso escolhido no pedido.</p>
       </InfoDialog>
     </ServiceCard>
+  )
+}
+
+function ClubTicket({ label, detail, selected, holder, onSelect, onSave }) {
+  const [editing, setEditing] = useState(false)
+  const fields = [
+    { key: 'name', label: 'Nome completo', type: 'text', pattern: '.*[^\\s].*' },
+    { key: 'email', label: 'E-mail', type: 'email' },
+    { key: 'phone', label: 'Telefone', type: 'tel', pattern: '[+]?[0-9]{10,13}', title: 'Informe o telefone com DDD, sem espaços.' },
+    { key: 'cpf', label: 'CPF', type: 'text', inputMode: 'numeric', pattern: '[0-9]{3}[.][0-9]{3}[.][0-9]{3}-[0-9]{2}' },
+  ]
+  const save = (event) => {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    onSave(Object.fromEntries(fields.map(({ key }) => [key, data.get(key).trim()])))
+    setEditing(false)
+  }
+  return (
+    <div className="rounded-xl border border-line bg-body p-3">
+      <label className="flex cursor-pointer items-start gap-2">
+        <input type="checkbox" checked={selected} onChange={(event) => {
+          setEditing(false)
+          onSelect(event.target.checked)
+        }} className="mt-1 size-4 shrink-0 accent-brand" />
+        <span className="min-w-0">
+          <span className="block text-sm font-semibold">{label}</span>
+          <span className="block font-ui text-xs text-ink-2">{detail}</span>
+        </span>
+      </label>
+      {selected && holder && !editing && (
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 font-ui text-xs">
+          <span>Portador: {holder.name}</span>
+          <button type="button" onClick={() => setEditing(true)} className="font-semibold text-brand-700 underline">Editar dados</button>
+        </div>
+      )}
+      {selected && (!holder || editing) && (
+        <form onSubmit={save} autoComplete="off" className="mt-3 grid gap-3 sm:grid-cols-2">
+          {fields.map(({ key, label: fieldLabel, ...props }) => (
+            <label key={key} className="flex min-w-0 flex-col gap-1 font-ui text-xs font-semibold">
+              {fieldLabel}
+              <input
+                {...props}
+                name={key}
+                required
+                defaultValue={holder?.[key]}
+                onChange={key === 'cpf' ? (event) => { event.target.value = maskCpf(event.target.value) } : undefined}
+                className="w-full min-w-0 rounded-lg border border-line bg-white px-3 py-2 font-ui text-sm font-normal text-ink"
+              />
+            </label>
+          ))}
+          <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+            <button type="submit" className="rounded-full bg-brand px-4 py-2 font-ui text-sm font-semibold text-white">
+              Salvar dados
+            </button>
+            {holder && <button type="button" onClick={() => setEditing(false)} className="font-ui text-sm font-semibold text-brand-700 underline">Cancelar</button>}
+          </div>
+        </form>
+      )}
+    </div>
   )
 }
 

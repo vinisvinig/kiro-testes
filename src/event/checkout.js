@@ -1,7 +1,7 @@
 // Jornada de compra (Figma "Desktop - Pagamento", 9566:* a 9926:*), com descoberta progressiva:
 // seguro → Clube Planeta → entrega → pagamento. Cada etapa só abre depois que a anterior é respondida.
 // Estado puro (reducer + derive) para trocar pela API real depois.
-import { EVENT } from './eventData.js'
+import { COMBO_FARES, EVENT } from './eventData.js'
 
 export const STEPS = ['seguro', 'clube', 'entrega', 'pagamento']
 
@@ -46,6 +46,7 @@ export const initialCheckout = {
   insuranceChoice: null, // 'sim' | 'nao': escolha explícita no card do seguro (pedido do CEO em 10/12)
   insuranceDraft: false,
   club: false,
+  clubHolders: {},
   clubDraft: false,
   delivery: null, // 'bilheteria' | 'expressa'
   address: 'a1',
@@ -76,7 +77,21 @@ export function checkoutReducer(c, a) {
     case 'draft':
       return { ...c, [a.key]: a.value }
     case 'toggle': // seguro / clube: só liga ou desliga, sem mexer na etapa aberta
+      if (a.key === 'club' && !a.value) return { ...c, club: false, clubHolders: {} }
       return { ...c, [a.key]: a.value }
+    case 'clubSelect': {
+      const clubHolders = { ...c.clubHolders }
+      if (a.selected) clubHolders[a.id] = null
+      else delete clubHolders[a.id]
+      return { ...c, clubHolders }
+    }
+    case 'clubSave':
+      if (!Object.hasOwn(c.clubHolders, a.id)) return c
+      return { ...c, clubHolders: { ...c.clubHolders, [a.id]: a.holder } }
+    case 'clubSync': {
+      const next = Object.entries(c.clubHolders).filter(([id]) => a.ticketIds.has(id))
+      return next.length === Object.keys(c.clubHolders).length ? c : { ...c, clubHolders: Object.fromEntries(next) }
+    }
     case 'insurance': // escolha "sim, quero proteger" / "não, seguir sem proteção"
       return { ...c, insuranceChoice: a.value, insurance: a.value === 'sim' }
     case 'answer': {
@@ -161,18 +176,37 @@ export function checkCoupon(code, lines, codes) {
 
 const round = (v) => Math.round(v * 100) / 100
 
+/** Separa os ingressos agrupados no resumo para vincular um portador a cada um. */
+export function clubTicketsFor(lines) {
+  return lines.flatMap((line) => {
+    const comboFares = line.combo?.items.flatMap(([fare, count]) => Array(count).fill(COMBO_FARES[fare]))
+    return Array.from({ length: line.tickets }, (_, index) => {
+      const seat = line.seats[index]
+      const fare = comboFares
+        ? comboFares[index % comboFares.length]
+        : line.kind === 'courtesy' ? 'Cortesia' : line.fare?.name
+      const id = seat
+        ? `${line.groupKey}:assento:${seat}`
+        : line.holder?.key ? `${line.groupKey}:${line.fare?.id}:portador:${line.holder.key}` : `${line.key}:ingresso:${index}`
+      return { id, seat, fare, line }
+    })
+  })
+}
+
 /** Totais da finalização: ingressos, taxas, cupons, adicionais, entrega e moedas. */
 export function deriveCheckout(c, order) {
-  const { lines, subtotal, count } = order
+  const { lines, subtotal } = order
   const { applied, byLine } = applyCoupons(lines, c.coupons)
   const couponOff = applied.reduce((s, x) => s + x.off, 0)
   const tickets = Math.max(0, subtotal - couponOff)
   const fee = round(tickets * 0.15)
   const insuranceValue = round(subtotal * INSURANCE_RATE)
   const clubPricePerTicket = EVENT.club.pricePerTicket
-  const clubValue = round(clubPricePerTicket * count)
+  const clubTickets = clubTicketsFor(lines)
+  const clubSelection = c.club ? clubTickets.filter(({ id }) => Object.hasOwn(c.clubHolders, id)) : []
+  const clubValue = round(clubPricePerTicket * clubSelection.length)
   const insurance = c.insurance ? insuranceValue : 0
-  const club = c.club ? clubValue : 0
+  const club = clubValue
   const delivery = DELIVERY.find((d) => d.id === c.delivery)
   const shipping = c.deliveryDone && delivery ? delivery.price : null
   const before = tickets + fee + insurance + club + (shipping ?? 0)
@@ -198,6 +232,9 @@ export function deriveCheckout(c, order) {
     fee,
     insuranceValue,
     clubPricePerTicket,
+    clubTickets,
+    clubCount: clubSelection.length,
+    clubPending: c.club && (!clubSelection.length || clubSelection.some(({ id }) => !c.clubHolders[id])),
     clubValue,
     insurance,
     club,

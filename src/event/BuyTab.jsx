@@ -1284,6 +1284,7 @@ function ComboRow({ combo, sector, session, state, open, onToggle, onQty }) {
           {/* Pedido de 10/12: o que vem no grupo ("5 ingressos, sendo 1 cortesia") tem mais destaque que o nome e o setor */}
           <span className="block text-lg font-bold leading-6 text-combo">{comboDetail(combo)}</span>
           <span className="mt-0.5 block font-ui text-sm font-medium leading-5 text-ink-2">{combo.name}</span>
+          <span className="mt-1 block font-ui text-xs leading-4 text-ink-2">{comboItemsLabel(combo)}</span>
         </span>
         </span>
         <span className="flex flex-col gap-2 md:contents">

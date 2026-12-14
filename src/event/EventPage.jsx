@@ -6,7 +6,7 @@ import { navigate } from '../router.jsx'
 import BuyTab from './BuyTab.jsx'
 import { EVENT, RESERVE_SECONDS, SECTORS, SERVICE_FEE, SESSIONS, minFare, setActiveEvent } from './eventData.js'
 import { deriveOrder, initialOrder, orderReducer } from './order.js'
-import { checkoutReducer, initialCheckout } from './checkout.js'
+import { checkoutReducer, clubTicketsFor, initialCheckout } from './checkout.js'
 import { Card, CardTitle, Dialog, Eyebrow, FeesDialog, Ico, VenueMap, brl } from './parts.jsx'
 import Checkout from './Checkout.jsx'
 import OrderSuccess from './OrderSuccess.jsx'
@@ -55,6 +55,9 @@ export default function EventPage({ slug, search }) {
 
   const session = SESSIONS.find((s) => s.id === order.sessionId) || null
   const derived = useMemo(() => deriveOrder(order), [order])
+  useEffect(() => {
+    dispatchCheckout({ type: 'clubSync', ticketIds: new Set(clubTicketsFor(derived.lines).map(({ id }) => id)) })
+  }, [derived.lines])
 
   const base = `/evento/${slug}`
   const go = (aba, opts) => navigate(aba ? `${base}?aba=${aba}` : base, opts)

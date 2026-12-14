@@ -189,10 +189,11 @@ export const COMBOS = [
 export const comboPrice = (c, session) => c.price * (session?.mult ?? 1)
 /** Mesmo texto da lista de combos, sem o ponto final (ex.: "5 ingressos, sendo 1 cortesia"). */
 export const comboDetail = (c) => c.desc.replace(/\.$/, '')
-/** "3 Inteira, 1 Meia-entrada e 1 Cortesia" */
+/** Composição de um pacote, com singular e plural por tarifa. */
 export const comboItemsLabel = (c) => {
-  const parts = c.items.map(([f, n]) => `${n} ${COMBO_FARES[f]}`)
-  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} e ${parts.at(-1)}` : parts[0]
+  const plurals = { inteira: 'inteiras', meia: 'meias-entradas', cortesia: 'cortesias' }
+  const parts = c.items.map(([fare, count]) => `${count} ${count === 1 ? COMBO_FARES[fare].toLowerCase() : plurals[fare]}`)
+  return new Intl.ListFormat('pt-BR').format(parts)
 }
 
 /** Mapa de assentos da Cadeira Coberta: fileiras A–D, 8 assentos cada. */
