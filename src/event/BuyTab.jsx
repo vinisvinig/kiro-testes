@@ -505,19 +505,19 @@ function SectorRow({ sector, session, open, onToggle, onInfo, count, price, pric
             {count > 0 && <span className="whitespace-nowrap rounded-full bg-brand-0 px-2 py-0.5 font-ui text-[10px] font-semibold text-brand">{count} selecionado{count > 1 ? 's' : ''}</span>}
           </span>
         )}
-        {/* Nome e ícone de informação na mesma linha de texto: quando aperta, o ícone desce junto com a última palavra */}
-        <span className={`block ${small ? 'text-base' : 'text-lg'} font-semibold leading-6 ${disabled ? 'text-ink-3' : 'text-ink'}`}>
+        {/* Ícone de informação numa linha própria, acima do nome (pedido de 14/12) */}
+        {onInfo && (
+          <button
+            type="button"
+            onClick={onInfo}
+            aria-label={`O que inclui o setor ${sector.name}`}
+            className="pointer-events-auto relative z-10 -ml-1.5 mb-0.5 flex size-7 items-center justify-center rounded-full text-ink-3 hover:bg-body-3 hover:text-ink"
+          >
+            <Ico name="info" className="size-[18px]" />
+          </button>
+        )}
+        <span className={`block break-words ${small ? 'text-base' : 'text-lg'} font-semibold leading-6 ${disabled ? 'text-ink-3' : 'text-ink'}`}>
           {sector.name}
-          {onInfo && (
-            <button
-              type="button"
-              onClick={onInfo}
-              aria-label={`O que inclui o setor ${sector.name}`}
-              className="pointer-events-auto relative z-10 -my-1 ml-1 inline-flex size-7 items-center justify-center rounded-full align-middle text-ink-3 hover:bg-body-3 hover:text-ink"
-            >
-              <Ico name="info" className="size-[18px]" />
-            </button>
-          )}
         </span>
         <span className="block font-ui text-xs leading-4 text-ink-3">{sub ?? lotLabel(sector)}</span>
       </span>
