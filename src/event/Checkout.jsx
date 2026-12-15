@@ -1444,7 +1444,7 @@ function MobileOrderCard({ t, order, onRemoveCourtesy, onRemoveLine = null, rema
                   aria-label={`Remover ${l.kind === 'combo' ? l.combo.name : l.fare.name} de ${l.sector.name}, ${sessionTitle(l.session)}`}
                   className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-danger text-danger hover:bg-[#fef2f2]"
                 >
-                  <Ico name="trash" className="size-3" />
+                  <Ico name="trash" className="size-4" />
                 </button>
               )}
             </div>
