@@ -51,21 +51,7 @@ function SummaryDetails({ order, derived: d, dispatch, feesLink, onGoPending, ch
         {empty ? (
           <p className="font-ui text-xs text-ink-3">Nenhum ingresso selecionado</p>
         ) : (
-          <ul className="flex flex-col gap-2">
-            {d.lines.map((l) => (
-              <SummaryLine
-                key={l.key}
-                line={l}
-                coupons={cp.t?.byLine?.[l.key]}
-                onPending={() => onGoPending(l)}
-                onRemove={() =>
-                  l.kind === 'courtesy'
-                    ? dispatch({ type: 'courtesy', on: false })
-                    : dispatch({ type: 'removeLine', key: l.groupKey, fare: l.fare?.id ?? null, combo: l.kind === 'combo', holder: l.holderIndex ?? null, seat: l.seat ?? null })
-                }
-              />
-            ))}
-          </ul>
+          <TicketList lines={d.lines} coupons={cp.t?.byLine} dispatch={dispatch} onPending={onGoPending} />
         )}
       </div>
 
@@ -101,9 +87,6 @@ function SummaryDetails({ order, derived: d, dispatch, feesLink, onGoPending, ch
   )
 }
 
-const countLabel = (n) => (n === 0 ? 'Nenhum ingresso selecionado' : `${n} ${n === 1 ? 'ingresso' : 'ingressos'}`)
-
-/** Card do resumo na coluna direita (a partir de 1024px; no celular vira a barra expansível). */
 /** "Reserva garantida por mm:ss", no topo do resumo (seleção de ingressos e finalização). */
 export function ReserveTimer({ remaining, className = '' }) {
   const low = remaining <= 120
@@ -127,7 +110,7 @@ export function OrderSummary({ order, derived, dispatch, onFees, onBuy, remainin
       {remaining !== null && <ReserveTimer remaining={remaining} />}
       <div>
         <Eyebrow>Resumo do pedido</Eyebrow>
-        <p className="mt-2 text-2xl font-bold leading-tight text-ink">{countLabel(d.count)}</p>
+        <p className="mt-2 text-2xl font-bold leading-tight text-ink">Ingressos</p>
         {d.sessions > 1 && <p className="mt-1 font-ui text-xs text-ink-3">Em {d.sessions} datas diferentes</p>}
       </div>
 
@@ -156,6 +139,38 @@ export function OrderSummary({ order, derived, dispatch, onFees, onBuy, remainin
   )
 }
 
+/** A data identifica a sessão. Cada linha tem sua própria tarifa, setor e ação de remoção. */
+export function TicketList({ lines, coupons, dispatch, onPending }) {
+  const sessions = new Map()
+  for (const line of lines) {
+    const id = line.session.id
+    if (!sessions.has(id)) sessions.set(id, [])
+    sessions.get(id).push(line)
+  }
+  const remove = (l) => {
+    if (l.kind === 'courtesy') return dispatch({ type: 'courtesy', on: false })
+    dispatch({ type: 'removeLine', key: l.groupKey, fare: l.fare?.id ?? null, combo: l.kind === 'combo', holder: l.holderIndex ?? null, seat: l.seat ?? null })
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {[...sessions].map(([id, items]) => (
+        <section key={id} className="rounded-2xl border border-line px-3 py-3">
+          <h3 className="flex items-center gap-2 text-sm font-bold leading-5 text-ink">
+            <Ico name="ticket" className="size-5 text-brand" />
+            {sessionTitle(items[0].session)}
+          </h3>
+          <ul className="mt-2 divide-y divide-line">
+            {items.map((line) => (
+              <SummaryLine key={line.key} line={line} coupons={coupons?.[line.key]} onPending={onPending} onRemove={() => remove(line)} />
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  )
+}
+
 function SummaryLine({ line: l, onRemove, onPending, coupons = null }) {
   // Ingresso de cortesia: linha própria em verde, valor "Grátis" e lixeira que remove só a cortesia
   // Ingresso de cortesia (Figma 11061:138879): verde, "Cortesia · setor", Grátis com o valor riscado e lixeira
@@ -164,7 +179,6 @@ function SummaryLine({ line: l, onRemove, onPending, coupons = null }) {
       <li className="flex items-center gap-4 rounded-xl border border-[#22c55e] bg-[#f0fdf4] px-3 py-2">
         <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">
-            <p className="text-xs font-bold leading-4 text-black">{sessionTitle(l.session)}</p>
             <p className="text-xs leading-4">
               <span className="font-bold text-success">Cortesia</span>
               <span className="text-ink-3"> · {l.sector.name}</span>
@@ -197,24 +211,18 @@ function SummaryLine({ line: l, onRemove, onPending, coupons = null }) {
   else if (l.fare?.validator && !l.holder) pending = 'Validação pendente'
   const canGo = !!onPending && !isCombo && (!l.fare || (l.fare.validator && !l.holder))
 
-  const detail = isCombo ? `${l.qty}x ${l.combo.name} · ${comboDetail(l.combo)}` : `${l.qty}x ${l.fare ? l.fare.name : 'tarifa a definir'}`
-  const what = isCombo ? `${l.qty}x ${l.combo.name}` : `${l.qty}x ${l.fare?.name ?? 'sem tarifa'}`
+  const what = isCombo ? `${l.qty}x Combo ${l.combo.name}` : `${l.qty}x ${l.fare?.name ?? 'Tarifa a definir'}`
 
   return (
-    <li className="flex items-start gap-3 rounded-xl border border-line p-3">
-      {/* Valor sempre abaixo dos textos, alinhado à esquerda (celular e desktop): a data, o setor e a
-          tarifa ficam com a largura toda e não quebram por causa do valor */}
+    <li className="flex items-start gap-3 py-2.5 first:pt-0 last:pb-0">
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-bold text-ink">{sessionTitle(l.session)}</p>
-        <p className="flex items-center gap-1.5 font-ui text-xs text-ink-2">
-          {isCombo && <span className="rounded bg-combo-0 px-1 font-ui text-[10px] font-semibold text-combo">Em grupo</span>}
+        <p className={`text-base font-semibold leading-5 ${isCombo ? 'text-combo' : 'text-ink'}`}>{what}</p>
+        <p className="mt-0.5 font-ui text-xs leading-4 text-ink-2">
           {l.sector.name}
+          {l.seats.length > 0 && ` · ${l.seats.length === 1 ? 'Assento' : 'Assentos'} ${l.seats.join(', ')}`}
         </p>
-        <p className="font-ui text-[11px] text-ink-3">
-          {detail}
-          {l.seats.length > 0 && ` · ${l.seats.join(', ')}`}
-        </p>
-        <div className="mt-2 flex flex-col items-start gap-1">
+        {isCombo && <p className="font-ui text-xs leading-4 text-ink-3">{comboDetail(l.combo)}</p>}
+        <div className="mt-1 flex flex-col items-start gap-1">
           <span className="font-ui text-xs font-bold text-ink">{isCombo || l.fare ? brl(l.amount) : '—'}</span>
           {/* Em qual ingresso o cupom entrou (pedido de 10/12) */}
           <CouponTag items={coupons} />
@@ -223,7 +231,7 @@ function SummaryLine({ line: l, onRemove, onPending, coupons = null }) {
           {/* Pendência clicável: leva até onde resolver (o campo do código ou a tarifa do assento) */}
           {pending &&
             (canGo ? (
-              <button type="button" onClick={onPending} className="font-ui text-[11px] font-semibold text-orange underline decoration-orange/40 underline-offset-2 hover:decoration-orange">
+              <button type="button" onClick={() => onPending(l)} className="font-ui text-[11px] font-semibold text-orange underline decoration-orange/40 underline-offset-2 hover:decoration-orange">
                 {pending}
               </button>
             ) : (
@@ -323,7 +331,7 @@ export function MobileBuyBar({ order, derived: d, dispatch, onFees, onBuy, check
               <ToggleIcon open />
               <span className="flex flex-col gap-1">
                 <Eyebrow>Resumo do pedido</Eyebrow>
-                <span className="text-2xl font-semibold leading-none text-black">{countLabel(d.count)}</span>
+                <span className="text-2xl font-semibold leading-none text-black">Ingressos</span>
               </span>
             </button>
             <SummaryDetails

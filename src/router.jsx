@@ -11,10 +11,11 @@ const read = () => {
 
 const href = (to) => hashRoutes ? `${import.meta.env.BASE_URL}#${to}` : to
 
-export function navigate(to, { scroll = true } = {}) {
+export function navigate(to, { scroll = true, replace = false } = {}) {
   const { path, search } = read()
   if (to !== path + search) {
-    window.history.pushState({}, '', href(to))
+    if (replace) window.history.replaceState({}, '', href(to))
+    else window.history.pushState({}, '', href(to))
     window.dispatchEvent(new PopStateEvent('popstate'))
   }
   // 'instant': o CSS tem scroll-behavior: smooth, e no iPhone a rolagem suave para no meio quando a tela troca

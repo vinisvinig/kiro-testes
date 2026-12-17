@@ -32,12 +32,13 @@ function useCountdown(deadline) {
 const EXTEND_AT = 5 * 60 // segundos restantes que disparam o bônus
 const EXTEND_SECONDS = 5 * 60
 
-const VIEWS = { ingressos: 'buy', pagamento: 'checkout', pedido: 'done' }
+const VIEWS = { ingressos: 'buy', seguro: 'checkout', clube: 'checkout', pagamento: 'checkout', pedido: 'done' }
 
 export default function EventPage({ slug, search }) {
   // Conteúdo do evento pelo endereço (Guns N' Roses ou o evento modelo); antes de qualquer leitura de EVENT
   setActiveEvent(slug)
-  const view = VIEWS[new URLSearchParams(search).get('aba')] || 'info'
+  const aba = new URLSearchParams(search).get('aba')
+  const view = VIEWS[aba] || 'info'
   const tab = view === 'buy' ? 'buy' : 'info'
   const [order, dispatch] = useReducer(orderReducer, initialOrder)
   const [checkout, dispatchCheckout] = useReducer(checkoutReducer, initialCheckout)
@@ -82,8 +83,8 @@ export default function EventPage({ slug, search }) {
 
   // Sem ingressos válidos (ou sem login), a finalização volta para a seleção; sem pedido, o resultado também.
   useEffect(() => {
-    if (view === 'checkout' && (!derived.canBuy || !user)) go('ingressos', { scroll: false })
-    if (view === 'done' && !result) go('ingressos', { scroll: false })
+    if (view === 'checkout' && (!derived.canBuy || !user)) go('ingressos', { scroll: false, replace: true })
+    if (view === 'done' && !result) go('ingressos', { scroll: false, replace: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, derived.canBuy, user, result])
 
@@ -92,8 +93,8 @@ export default function EventPage({ slug, search }) {
     goTab('buy')
     requestAnimationFrame(() => document.getElementById('abas-evento')?.scrollIntoView({ behavior: 'smooth' }))
   }
-  // Escolher ingressos não exige login; o "Comprar" pede login antes de seguir para o pagamento.
-  const buy = () => derived.canBuy && openLogin(() => go('pagamento'))
+  // Escolher ingressos não exige login; o "Comprar" pede login antes dos serviços opcionais.
+  const buy = () => derived.canBuy && openLogin(() => go('seguro'))
   const restart = () => {
     dispatch({ type: 'reset' })
     dispatchCheckout({ type: 'reset' })
@@ -126,7 +127,8 @@ export default function EventPage({ slug, search }) {
           orderDispatch={dispatch}
           remaining={remaining}
           user={user}
-          onBack={() => go('ingressos')}
+          screen={aba}
+          onNavigate={go}
           onPaid={paid}
         />
         <ExpiredDialog open={!!expired} onRestart={restart} />
@@ -199,7 +201,7 @@ function Tabs({ tab, onTab, remaining }) {
         tab === id ? 'border-brand text-ink' : 'border-transparent text-ink-2 hover:text-ink'
       }`}
     >
-      <span className="flex items-center gap-2 whitespace-nowrap">
+      <span className="flex items-center gap-2 whitespace-nowrap max-[369px]:gap-1 max-[369px]:text-xs">
         <Ico name={icon} className="size-4" />
         {label}
       </span>

@@ -103,7 +103,7 @@ const day = (d, extra = {}) => {
     kind: 'data',
     dow: DOW[date.getDay()],
     label: `${d} ${MON[10]}`,
-    time: '20:30',
+    time: '20h30',
     mult: 1,
     ...extra,
   }
@@ -111,7 +111,7 @@ const day = (d, extra = {}) => {
 
 /** Sessões: passaporte + 10 datas. */
 export const SESSIONS = [
-  { id: 'passaporte', kind: 'passaporte', dow: 'Passaporte', label: '14–16 Nov', time: '3 dias', mult: 2.5 },
+  { id: 'passaporte', kind: 'passaporte', dow: 'Passaporte', label: '14 a 16 Nov', time: '3 dias', mult: 2.5 },
   day(14),
   day(15),
   day(17),
@@ -184,8 +184,6 @@ const combo = (id, name, desc, sector, price, items) => ({ id, name, desc, secto
 export const COMBOS = [
   combo('conexoes-pista', 'Conexões', '5 ingressos, sendo 1 cortesia.', 'pista-premium', 391, [['inteira', 3], ['meia', 1], ['cortesia', 1]]),
   combo('amizade-especial', 'Amizade Especial', '5 ingressos, com 30% de desconto.', 'pista-premium', 391, [['inteira', 5]]),
-  combo('amizade-premium', 'Amizade Premium', '5 ingressos, sendo 1 cortesia.', 'pista-premium', 391, [['inteira', 4], ['cortesia', 1]]),
-  combo('conexoes-coberta', 'Conexões', '5 ingressos, sendo 1 cortesia.', 'cadeira-coberta', 391, [['inteira', 3], ['meia', 1], ['cortesia', 1]]),
   combo('amigos-coberta', 'Amigos', '5 ingressos, sendo 1 cortesia.', 'cadeira-coberta', 391, [['inteira', 4], ['cortesia', 1]]),
 ]
 export const comboPrice = (c, session) => c.price * (session?.mult ?? 1)

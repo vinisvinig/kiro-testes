@@ -32,15 +32,8 @@ import { Badge, Card, CardTitle, Collapse, CourtesyHint, Dialog, Eyebrow, Ico, I
 import { OrderSummary, MobileBuyBar } from './OrderSummary.jsx'
 import { useDragScroll } from '../components/home/ui.jsx'
 
-/**
- * Taxa de serviço sempre com valor (exigência do decreto), em 12px.
- * `from`: nos cards antes da seleção (modalidade e setor) o preço é o menor, então a taxa também é "a partir de".
- */
-const Fee = ({ value, from = false, as: Tag = 'span', className = '' }) => (
-  <Tag className={`font-ui text-xs leading-4 ${className || 'text-ink-3'}`}>
-    +taxa {from ? 'a partir de ' : ''}
-    {brl(value * SERVICE_FEE)}
-  </Tag>
+const Fee = ({ value, as: Tag = 'span' }) => (
+  <Tag className="whitespace-nowrap font-ui text-xs leading-4 text-ink-3">+ taxa {brl(value * SERVICE_FEE)}</Tag>
 )
 
 const MAP_ID = 'mapa-evento'
@@ -141,21 +134,48 @@ function SessionPicker({ selected, counts, onPick }) {
   const railRef = useRef(null)
   useDragScroll(railRef)
   const [calendar, setCalendar] = useState(false)
-  const scroll = (d) => railRef.current?.scrollBy({ left: d * 300, behavior: 'smooth' })
+  const [edges, setEdges] = useState({ start: true, end: false })
+  useEffect(() => {
+    const rail = railRef.current
+    const update = () => {
+      const start = rail.scrollLeft <= 1
+      const end = rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 1
+      setEdges((old) => old.start === start && old.end === end ? old : { start, end })
+    }
+    const observer = new ResizeObserver(update)
+    observer.observe(rail)
+    rail.addEventListener('scroll', update)
+    return () => {
+      observer.disconnect()
+      rail.removeEventListener('scroll', update)
+    }
+  }, [])
+  const scroll = (d) => {
+    const rail = railRef.current
+    // Sobrepor parte da última data para não pular sessões em telas estreitas.
+    rail.scrollBy({ left: d * Math.max(100, rail.clientWidth - 100), behavior: 'smooth' })
+  }
 
   return (
-    <Card>
-      <div className="flex items-start justify-between gap-4">
+    <Card className="max-sm:!p-4">
+      <div className="flex items-center justify-between gap-3">
         <div>
           <Eyebrow>Sessão</Eyebrow>
           <CardTitle className="mt-2">Escolha uma data ou passaporte</CardTitle>
         </div>
-        <div className="hidden gap-2 md:flex">
+        <div className="flex shrink-0 gap-1.5 md:gap-2">
           {[
             [-1, 'left', 'Datas anteriores'],
             [1, 'right', 'Próximas datas'],
           ].map(([d, icon, label]) => (
-            <button key={icon} type="button" onClick={() => scroll(d)} aria-label={label} className="flex size-[38px] items-center justify-center rounded-full border border-ink-800 hover:bg-body-3">
+            <button
+              key={icon}
+              type="button"
+              onClick={() => scroll(d)}
+              disabled={d < 0 ? edges.start : edges.end}
+              aria-label={label}
+              className="flex size-[38px] items-center justify-center rounded-full border border-ink-800 enabled:hover:bg-body-3 disabled:opacity-30"
+            >
               <Ico name={icon} />
             </button>
           ))}
@@ -186,7 +206,7 @@ function SessionPicker({ selected, counts, onPick }) {
                 aria-label={`${s.dow} ${s.label}, ${s.soldOut ? 'esgotado' : s.time}${n ? `, ${n} no pedido` : ''}`}
                 disabled={s.soldOut}
                 onClick={() => onPick(s.id)}
-                className={`flex shrink-0 snap-start flex-col items-start gap-1 rounded-xl border px-3 py-3 text-left transition ${s.kind === 'passaporte' ? 'w-[108px]' : 'w-[92px]'} ${
+                className={`flex shrink-0 snap-start flex-col items-start gap-1 rounded-xl border px-3 py-3 text-left transition ${s.kind === 'passaporte' ? 'w-[124px]' : 'w-[92px]'} ${
                   active ? 'border-brand bg-brand text-white' : 'border-line bg-white text-ink hover:border-brand'
                 } disabled:cursor-not-allowed disabled:bg-body-2 disabled:opacity-60 disabled:hover:border-line`}
               >
@@ -228,7 +248,7 @@ function CalendarPopover({ selected, onPick, onClose }) {
   const byDay = Object.fromEntries(SESSIONS.filter((s) => s.kind === 'data').map((s) => [Number(s.id.slice(-2)), s]))
   const cells = [...Array(first).fill(null), ...Array.from({ length: 30 }, (_, i) => i + 1)]
   return (
-    <div ref={ref} className="absolute left-0 top-full z-20 mt-2 w-[300px] rounded-2xl border border-line bg-white p-4 shadow-xl" role="dialog" aria-label="Calendário de sessões">
+    <div ref={ref} className="absolute left-0 top-full z-20 mt-2 w-[300px] max-w-full rounded-2xl border border-line bg-white p-4 shadow-xl" role="dialog" aria-label="Calendário de sessões">
       <p className="text-center text-base font-bold text-ink">Novembro 2026</p>
       <div className="mt-3 grid grid-cols-7 gap-1 text-center font-ui text-[11px] text-ink-3">
         {['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((d, i) => (
@@ -254,7 +274,7 @@ function CalendarPopover({ selected, onPick, onClose }) {
           )
         })}
       </div>
-      <p className="mt-3 font-ui text-[11px] text-ink-3">Datas em destaque têm sessão às 20:30.</p>
+      <p className="mt-3 font-ui text-[11px] text-ink-3">Datas em destaque têm sessão às 20h30.</p>
     </div>
   )
 }
@@ -265,15 +285,12 @@ function CalendarPopover({ selected, onPick, onClose }) {
 function ModalityPicker({ session, selected, onPick }) {
   const open = SECTORS.filter((s) => !s.soldOut)
   const individualFrom = Math.min(...open.map((s) => minFare(s, session)))
-  // Figma 10376:152167: Ingresso só com título e preço; Combo com chamada e selo "Até 50% OFF" no lugar do preço
-  // (os combos do protótipo dão 60% a 80% de desconto sobre 5 inteiras, então "até 50%" é verdadeiro).
-  // Ingressos individuais primeiro, Ingressos em grupo em segundo (nomes pedidos em 10/12)
   const opts = [
     { id: 'individual', title: 'Ingressos individuais', from: individualFrom, icon: 'ticket', on: 'bg-brand', iconIdle: 'bg-brand-0 text-brand', iconOn: 'bg-brand-0 text-brand' },
-    { id: 'combo', title: 'Ingressos em grupo', desc: 'Garante vantagens especiais', off: 50, tag: 'Limitado', icon: 'ticketStar', on: 'bg-combo', iconIdle: 'bg-combo-0 text-combo', iconOn: 'bg-combo-0 text-combo' },
+    { id: 'combo', title: 'Combo promocional', desc: 'Ingressos com desconto ou cortesia', off: 50, tag: 'Limitado', icon: 'tickets', on: 'bg-combo', iconIdle: 'bg-combo-0 text-combo', iconOn: 'bg-combo-0 text-combo' },
   ]
   return (
-    <Card className="modalidades">
+    <Card className="modalidades max-sm:!p-4">
       <CardTitle>Como você quer comprar?</CardTitle>
       {/* Lado a lado só quando o bloco comporta as duas opções sem apertar o texto (ver .modalidades em index.css) */}
       <div className="modalidades-grid mt-6" role="radiogroup" aria-label="Modalidade do ingresso">
@@ -293,8 +310,8 @@ function ModalityPicker({ session, selected, onPick }) {
                 <span className="absolute -top-[9px] left-2 rounded-full bg-ink px-[5.5px] py-px font-ui text-[10px] font-medium leading-4 text-white">{o.tag}</span>
               )}
               <span className="modalidade-linha">
-              <span className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${on ? o.iconOn : o.iconIdle}`}>
-                <Ico name={o.icon} className="size-6" />
+              <span className={`flex size-8 shrink-0 items-center justify-center rounded-lg sm:size-11 sm:rounded-xl ${on ? o.iconOn : o.iconIdle}`}>
+                <Ico name={o.icon} className="size-5 sm:size-6" />
               </span>
               <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="block text-base font-semibold leading-6">{o.title}</span>
@@ -311,7 +328,7 @@ function ModalityPicker({ session, selected, onPick }) {
                   <span className={`font-ui text-[10px] font-medium leading-4 ${on ? '' : 'text-ink-3'}`}>A partir de</span>
                   <span className="text-sm font-semibold leading-5">{brl(o.from)}</span>
                   {/* Figma usa 8px; 10px para continuar legível */}
-                  <span className={`font-ui text-[10px] leading-4 ${on ? 'text-white' : 'text-ink-3'}`}>+taxa {brl(o.from * SERVICE_FEE)}</span>
+                  <span className={`font-ui text-[10px] leading-4 ${on ? 'text-white' : 'text-ink-3'}`}>+ taxa {brl(o.from * SERVICE_FEE)}</span>
                 </span>
               )}
               </span>
@@ -363,7 +380,7 @@ function Sectors({ order, dispatch, session, onMap, progress = null }) {
     s.kind === 'assento' ? <SeatBody sector={s} order={order} dispatch={dispatch} session={session} nested /> : <FreeBody sector={s} order={order} dispatch={dispatch} session={session} />
   const hint = progress && <CourtesyHint progress={progress} onRestore={() => dispatch({ type: 'courtesy', on: true })} />
   return (
-    <Card>
+    <Card className="max-sm:!p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <Eyebrow>Setores</Eyebrow>
@@ -485,14 +502,14 @@ function SectorInfoDialog({ sector, onClose }) {
  * Linha do setor. O botão que abre e recolhe cobre a linha inteira; o ícone de informação fica por cima
  * dele (botão separado), porque um botão não pode ficar dentro de outro.
  */
-function SectorRow({ sector, session, open, onToggle, onInfo, count, price, priceLabel = 'Ingresso a partir de', sub, small = false }) {
+function SectorRow({ sector, session, open, onToggle, onInfo, count, price, priceLabel = 'A partir de', sub, small = false }) {
   const icon = sector.kind === 'assento' ? 'seat' : sector.kind === 'camarote' || sector.id === 'camarotes' ? 'star' : 'ticket'
   const disabled = sector.soldOut
   const value = price ?? minFare(sector, session)
   const showStartingPrice = Boolean(priceLabel)
   return (
     <div
-      className={`relative flex w-full items-center gap-3 rounded-2xl border px-4 text-left transition md:gap-4 ${small ? 'py-2.5' : 'py-3'} ${
+      className={`setor relative flex w-full items-center gap-2 rounded-2xl border px-3 text-left transition sm:px-4 md:gap-4 ${small ? 'py-2.5' : 'py-3'} ${
         disabled ? 'border-line bg-body-2' : open ? 'border-brand bg-white ring-1 ring-brand' : 'border-line bg-white hover:border-ink-4'
       }`}
     >
@@ -508,44 +525,47 @@ function SectorRow({ sector, session, open, onToggle, onInfo, count, price, pric
       <span className="pointer-events-none contents">
         <Ico name={icon} className={`hidden md:block ${small ? 'size-5' : 'size-6'} ${disabled ? 'text-ink-4' : 'text-ink'}`} />
       </span>
-      <span className="pointer-events-none min-w-0 flex-1">
-        {/* Só "Assento marcado" tem selo (Figma 9212:119244); setor livre fica sem, e a linha só aparece se houver selo ou seleção */}
-        {(sector.badge || count > 0) && (
-          <span className="mb-1 flex flex-wrap items-center gap-2">
-            {sector.badge && <Badge tone={disabled ? 'muted' : 'brand'}>{sector.badge}</Badge>}
-            {count > 0 && <span className="whitespace-nowrap rounded-full bg-brand-0 px-2 py-0.5 font-ui text-[10px] font-semibold text-brand">{count} selecionado{count > 1 ? 's' : ''}</span>}
+      <div className="setor-conteudo">
+        <span className="min-w-0 flex-1">
+          {/* Só "Assento marcado" tem selo (Figma 9212:119244); setor livre fica sem, e a linha só aparece se houver selo ou seleção */}
+          {(sector.badge || count > 0) && (
+            <span className="mb-1 flex flex-wrap items-center gap-2">
+              {sector.badge && <Badge tone={disabled ? 'muted' : 'brand'}>{sector.badge}</Badge>}
+              {count > 0 && <span className="whitespace-nowrap rounded-full bg-brand-0 px-2 py-0.5 font-ui text-[10px] font-semibold text-brand">{count} selecionado{count > 1 ? 's' : ''}</span>}
+            </span>
+          )}
+          <span className={`flex items-center ${small ? 'text-base' : 'text-lg'} font-semibold leading-6 ${disabled ? 'text-ink-3' : 'text-ink'}`}>
+            <span className="min-w-0 break-words">{sector.name}</span>
+            {onInfo && (
+              <button
+                type="button"
+                onClick={onInfo}
+                aria-haspopup="dialog"
+                aria-label={`Informações sobre o setor ${sector.name}`}
+                className="pointer-events-auto relative z-10 -my-1 ml-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full align-middle text-ink-3 hover:bg-body-3 hover:text-ink"
+              >
+                <Ico name="info" className="size-[18px]" />
+              </button>
+            )}
+          </span>
+          <span className="block font-ui text-xs leading-4 text-ink-3">{sub ?? lotLabel(sector)}</span>
+        </span>
+        {disabled ? (
+          <span className="self-start rounded-full bg-ink-2 px-4 py-1 font-ui text-[11px] font-medium text-white">Esgotado</span>
+        ) : (
+          <span className="setor-preco">
+            {showStartingPrice && <span className="font-ui text-xs leading-4 text-ink-3">{priceLabel}</span>}
+            <span className="flex flex-wrap items-baseline gap-x-2">
+              <span className={`whitespace-nowrap ${small ? 'text-base' : 'text-lg'} font-bold leading-6 text-brand`}>{brl(value)}</span>
+              <Fee value={value} />
+            </span>
           </span>
         )}
-        <span className={`block break-words ${small ? 'text-base' : 'text-lg'} font-semibold leading-6 ${disabled ? 'text-ink-3' : 'text-ink'}`}>
-          {sector.name}
-          {onInfo && (
-            <button
-              type="button"
-              onClick={onInfo}
-              aria-haspopup="dialog"
-              aria-label={`Informações sobre o setor ${sector.name}`}
-              className="pointer-events-auto relative z-10 -my-1 ml-1 inline-flex size-7 items-center justify-center rounded-full align-middle text-ink-3 hover:bg-body-3 hover:text-ink"
-            >
-              <Ico name="info" className="size-[18px]" />
-            </button>
-          )}
+      </div>
+      {!disabled && (
+        <span className="pointer-events-none flex size-8 shrink-0 items-center justify-center rounded-full bg-body-3 text-ink md:size-9">
+          <Ico name="expand" className={`size-5 transition-transform ${open ? 'rotate-180' : ''}`} />
         </span>
-        <span className="block font-ui text-xs leading-4 text-ink-3">{sub ?? lotLabel(sector)}</span>
-      </span>
-      {disabled ? (
-        <span className="pointer-events-none rounded-full bg-ink-2 px-6 py-1 font-ui text-[11px] font-medium text-white">Esgotado</span>
-      ) : (
-        <>
-          {/* Coluna de preço limitada: quando aperta, quem quebra é o "+taxa a partir de", não o nome do setor nem as tags */}
-          <span className="pointer-events-none flex min-w-0 max-w-[36%] flex-col items-end text-right">
-            {showStartingPrice && <span className="font-ui text-[11px] text-ink-3">{priceLabel}</span>}
-            <span className={`${small ? 'text-base' : 'text-lg'} font-bold leading-6 text-brand`}>{brl(value)}</span>
-            <Fee value={value} from={showStartingPrice} />
-          </span>
-          <span className="pointer-events-none flex size-9 items-center justify-center rounded-full bg-body-3 text-ink">
-            <Ico name="expand" className={`size-5 transition-transform ${open ? 'rotate-180' : ''}`} />
-          </span>
-        </>
       )}
     </div>
   )
@@ -1055,7 +1075,7 @@ function SeatFirstBody({ sector, order, dispatch, session }) {
                       <span className={`flex size-11 shrink-0 items-center justify-center rounded-md font-ui text-sm font-semibold ${f ? 'bg-brand text-white' : 'bg-body-3 text-ink'}`}>{s.id}</span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-semibold text-ink">{f ? f.name : 'Defina a tarifa'}</span>
-                        <span className="block font-ui text-xs text-ink-3">{f ? `${brl(f.price)} +taxa ${brl(f.price * SERVICE_FEE)}` : 'Classificação pendente'}</span>
+                        <span className="block font-ui text-xs text-ink-3">{f ? `${brl(f.price)} + taxa ${brl(f.price * SERVICE_FEE)}` : 'Classificação pendente'}</span>
                       </span>
                       {f ? (
                         <span className="font-ui text-xs font-semibold text-brand">{open ? 'Fechar' : 'Trocar'}</span>
@@ -1097,7 +1117,7 @@ function SeatFirstBody({ sector, order, dispatch, session }) {
                               </span>
                               <span className="text-right">
                                 <span className="block text-sm font-semibold text-ink">{brl(x.price)}</span>
-                                <span className="block font-ui text-[10px] text-ink-3">+taxa {brl(x.price * SERVICE_FEE)}</span>
+                                <span className="block font-ui text-[10px] text-ink-3">+ taxa {brl(x.price * SERVICE_FEE)}</span>
                               </span>
                             </button>
                           )
@@ -1176,7 +1196,7 @@ function SeatBody({ sector, order, dispatch, session, nested = false }) {
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-semibold text-ink">{f?.name}</span>
                         <span className="block font-ui text-xs text-ink-3">
-                          Linha {s.id[0]} · Assento {s.id.slice(1)} · {f ? `${brl(f.price)} +taxa ${brl(f.price * SERVICE_FEE)}` : ''}
+                          Linha {s.id[0]} · Assento {s.id.slice(1)} · {f ? `${brl(f.price)} + taxa ${brl(f.price * SERVICE_FEE)}` : ''}
                         </span>
                         {pending && <span className="block font-ui text-xs font-semibold text-alert">Validação pendente</span>}
                       </span>
@@ -1220,16 +1240,13 @@ function SeatBody({ sector, order, dispatch, session, nested = false }) {
 /* ------------------------------------------------------------------ */
 function Combos({ order, dispatch, session, onMap }) {
   return (
-    <Card>
+    <Card className="max-sm:!p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <Eyebrow>Ingressos em grupo</Eyebrow>
-          <CardTitle className="mt-1">Escolha o seu grupo</CardTitle>
-        </div>
+        <CardTitle>Combo promocional</CardTitle>
         <MapButton onClick={onMap} />
       </div>
 
-      <ul className="mt-6 flex flex-col gap-4">
+      <ul className="combos mt-6 flex flex-col gap-4">
         {COMBOS.map((c) => {
           const sector = SECTORS.find((s) => s.id === c.sector)
           const state = order.combos[keyOf(order.sessionId, c.id)] || { n: 0, seats: [] }
@@ -1253,7 +1270,7 @@ function Combos({ order, dispatch, session, onMap }) {
           )
         })}
       </ul>
-      <Note className="mt-4">As tarifas de cada grupo já estão incluídas. Nos grupos com assento marcado, escolha no mapa o assento de cada ingresso para liberar a compra.</Note>
+      <Note className="mt-4">Nos combos com assento marcado, escolha um assento por ingresso no mapa.</Note>
     </Card>
   )
 }
@@ -1264,48 +1281,40 @@ function ComboRow({ combo, sector, session, state, open, onToggle, onQty }) {
   const missing = seated ? state.n * combo.size - state.seats.length : 0
   const selected = state.n > 0
   const body = (
-    <>
-      {/* Celular (Figma 11061:132029): ícone + nome numa linha; setor e preço embaixo, sem recuo; quantidade por último.
-          Desktop: tudo numa linha (md:contents põe os blocos na mesma grade). */}
-      <span className="flex min-w-0 flex-1 flex-col gap-4 md:grid md:grid-cols-[auto_minmax(0,1.1fr)_minmax(0,1fr)_auto] md:items-center">
-        <span className="flex items-start gap-4 md:contents">
-      <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-combo text-white">
-        <Ico name="ticket" className="size-6" />
-      </span>
-        <span className="min-w-0">
-          {/* Etiquetas no topo, 4px acima do nome (mesmo espaço do "N selecionados" nos setores) */}
-          {selected && (
-            <span className="mb-1 flex flex-wrap gap-2">
-              <span className="rounded-full bg-combo-0 px-2 py-0.5 font-ui text-[10px] font-semibold text-combo">
-                {seated ? 'No pedido' : `${state.n} ${state.n === 1 ? 'grupo' : 'grupos'} no pedido`}
-              </span>
-              {missing > 0 && (
-                <span className="rounded-full bg-[#fffbeb] px-2 py-0.5 font-ui text-[10px] font-semibold text-orange">
-                  {missing === 1 ? 'Falta 1 ingresso' : `Faltam ${missing} ingressos`}
-                </span>
-              )}
+    <span className="combo-conteudo">
+      <span className="min-w-0">
+        {selected && (
+          <span className="mb-1.5 flex flex-wrap gap-2">
+            <span className="rounded-full bg-combo-0 px-2 py-0.5 font-ui text-[10px] font-semibold text-combo">
+              {seated ? 'No pedido' : `${state.n} ${state.n === 1 ? 'combo' : 'combos'} no pedido`}
             </span>
-          )}
-          {/* Pedido de 10/12: o que vem no grupo ("5 ingressos, sendo 1 cortesia") tem mais destaque que o nome e o setor */}
-          <span className="block text-lg font-bold leading-6 text-combo">{comboDetail(combo)}</span>
-          <span className="mt-0.5 block font-ui text-sm font-medium leading-5 text-ink-2">{combo.name}</span>
-          <span className="mt-1 block font-ui text-xs leading-4 text-ink-2">{comboItemsLabel(combo)}</span>
+            {missing > 0 && (
+              <span className="rounded-full bg-[#fffbeb] px-2 py-0.5 font-ui text-[10px] font-semibold text-orange">
+                {missing === 1 ? 'Falta 1 ingresso' : `Faltam ${missing} ingressos`}
+              </span>
+            )}
+          </span>
+        )}
+        <span className="flex items-center gap-2 text-base font-bold leading-5 text-combo md:text-lg md:leading-6">
+          <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-combo text-white md:size-8 md:rounded-lg">
+            <Ico name="tickets" className="size-4 md:size-5" />
+          </span>
+          <span className="text-pretty">{comboDetail(combo)}</span>
         </span>
-        </span>
-        <span className="flex flex-col gap-2 md:contents">
-        <span className="min-w-0">
-          {sector.badge && <Badge>{sector.badge}</Badge>}
-          <span className={`block text-sm font-medium leading-5 text-ink-2 ${sector.badge ? 'mt-1' : ''}`}>{sector.name}</span>
-        </span>
-        <span className="flex items-baseline gap-2 md:flex-col md:items-end md:gap-0">
-          <span className="text-sm font-semibold leading-5 text-ink">{brl(price)}</span>
-          <Fee value={price} />
-        </span>
-        </span>
+        <span className="mt-2 block font-ui text-sm font-semibold leading-5 text-ink">{combo.name}</span>
+        <span className="mt-0.5 block font-ui text-xs leading-4 text-ink-2">{comboItemsLabel(combo)}</span>
       </span>
-    </>
+      <span className="combo-setor">
+        {sector.badge && <Badge>{sector.badge}</Badge>}
+        <span className="text-sm font-medium leading-5 text-ink-2">{sector.name}</span>
+      </span>
+      <span className="combo-preco">
+        <span className="whitespace-nowrap text-base font-bold leading-5 text-ink">{brl(price)}</span>
+        <Fee value={price} />
+      </span>
+    </span>
   )
-  const frame = `flex w-full flex-col gap-4 md:flex-row md:items-center rounded-[14px] border bg-body p-4 text-left transition ${
+  const frame = `flex w-full flex-col gap-2 rounded-[14px] border bg-body p-3 text-left transition md:flex-row md:items-center md:gap-4 md:p-4 ${
     open || selected ? 'border-combo ring-1 ring-combo' : 'border-line hover:border-ink-4'
   }`
 
@@ -1346,7 +1355,7 @@ function ComboSeats({ combo, sector, order, state, dispatch }) {
   return (
     <div className="flex flex-col gap-4 rounded-2xl border border-line bg-body-2 p-3 md:p-4">
       <InfoBanner>
-        Escolha no mapa os assentos dos {combo.size} ingressos deste grupo: {comboItemsLabel(combo)}. As tarifas já estão incluídas.
+        Escolha {combo.size} assentos no mapa para este combo.
       </InfoBanner>
       <div className="rounded-2xl border border-line bg-white p-4">
         <div className="flex items-center justify-between gap-2">
@@ -1360,7 +1369,7 @@ function ComboSeats({ combo, sector, order, state, dispatch }) {
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-body-3" role="progressbar" aria-valuemin={0} aria-valuemax={needed} aria-valuenow={chosen} aria-label={`Ingressos com assento escolhido no ${combo.name}`}>
           <div className={`h-full rounded-full transition-all ${done ? 'bg-success' : 'bg-combo'}`} style={{ width: `${(chosen / needed) * 100}%` }} />
         </div>
-        {chosen > 0 && !done && <p className="mt-2 font-ui text-xs text-ink-3">O botão Comprar fica disponível quando todos os ingressos deste grupo tiverem assento escolhido.</p>}
+        {chosen > 0 && !done && <p className="mt-2 font-ui text-xs text-ink-3">O botão Comprar fica disponível quando todos os ingressos deste combo tiverem assento escolhido.</p>}
       </div>
 
       <SeatMap

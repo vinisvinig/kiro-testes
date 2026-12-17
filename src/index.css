@@ -68,8 +68,47 @@ body {
       @apply flex-wrap;
     }
     .modalidade-preco {
-      @apply w-full items-start pl-14 text-left;
+      @apply w-full items-start pl-11 text-left;
       max-width: none;
+    }
+  }
+  /* O resumo lateral reduz o espaço para setores e combos em notebooks. */
+  .setor, .combos {
+    container-type: inline-size;
+  }
+  .setor-conteudo {
+    @apply pointer-events-none flex min-w-0 flex-1 flex-col gap-2;
+  }
+  .setor-preco {
+    @apply flex flex-col items-start;
+  }
+  @container (min-width: 450px) {
+    .setor-conteudo {
+      @apply flex-row items-center gap-4;
+    }
+    .setor-preco {
+      @apply items-end;
+    }
+  }
+  .combo-conteudo {
+    @apply flex min-w-0 flex-1 flex-col gap-2;
+  }
+  .combo-setor {
+    @apply flex min-w-0 flex-wrap items-center gap-1.5;
+  }
+  .combo-preco {
+    @apply flex flex-wrap items-baseline gap-x-2;
+  }
+  @container (min-width: 575px) {
+    .combo-conteudo {
+      @apply grid items-center gap-4;
+      grid-template-columns: minmax(0, 1fr) 118px auto;
+    }
+    .combo-setor {
+      @apply flex-col items-start;
+    }
+    .combo-preco {
+      @apply flex-col items-end;
     }
   }
   /* Coluna única (Comprar antes de escolher a data): mesma largura do bloco do meio, 744 em 1440 = 51,667vw */

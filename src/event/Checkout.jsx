@@ -1,8 +1,6 @@
-// Finalização de compra com descoberta progressiva (Figma "Desktop - Pagamento", 9566:234294 a 9926:95446).
-// Etapas: Seguro → Clube Planeta → Entrega → Pagamento. Cada uma só abre quando a anterior é respondida;
-// as já respondidas viram um resumo com "Editar".
+// Seguro e Clube Planeta têm telas próprias. Entrega, pagamento e resumo ficam juntos.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { EVENT, comboDetail, maskCpf, sessionTitle } from './eventData.js'
+import { EVENT, maskCpf, sessionTitle } from './eventData.js'
 import {
   DELIVERY,
   CARD_PROCESSING_FEE,
@@ -16,31 +14,37 @@ import {
   newOrderNumber,
   onlyDigits,
 } from './checkout.js'
-import { ReserveTimer, mmss } from './OrderSummary.jsx'
-import { Coupons, CouponTag } from './Coupons.jsx'
+import { ReserveTimer, TicketList, mmss } from './OrderSummary.jsx'
+import { Coupons } from './Coupons.jsx'
 import { Card, Dialog, Eyebrow, Ico, brl, useScrollTopOnMount } from './parts.jsx'
 
 const SUMMARY_ID = 'resumo-checkout'
-const AUTO_SCROLL_STEPS = false // rolar sozinho até a próxima etapa (desligado para o teste de rolagem manual)
 const scrollToId = (id) => requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
 
-export default function Checkout({ order, checkout: c, dispatch, orderDispatch, remaining, user, onBack, onPaid }) {
-  // Remover a cortesia automática (ex.: para poder usar um cupom)
-  const removeCourtesy = () => orderDispatch?.({ type: 'courtesy', on: false })
-  // Excluir um ingresso no resumo da finalização; sem nenhum, volta para a seleção
-  const removeLine = (l) => {
-    orderDispatch?.({ type: 'removeLine', key: l.groupKey, fare: l.fare?.id ?? null, combo: l.kind === 'combo', holder: l.holderIndex ?? null, seat: l.seat ?? null })
-    if (order.lines.filter((x) => x.kind !== 'courtesy').length <= 1) onBack()
-  }
-  // Removeu uma cortesia que era um assento sem tarifa: volta para a seleção, onde ele aparece como "Defina a tarifa"
+export default function Checkout({ order, checkout: c, dispatch, orderDispatch, remaining, user, screen, onNavigate, onPaid }) {
+  const t = useMemo(() => deriveCheckout(c, order), [c, order])
+  // Voltar/avançar pelo navegador e remover o último ingresso vinculado não podem pular uma escolha pendente.
+  const step = c.insurance === null ? 'seguro'
+    : screen === 'pagamento' && (c.club === null || t.clubPending) ? 'clube'
+    : screen
   useEffect(() => {
-    if (order.pendingFares > 0) onBack()
-  }, [order.pendingFares]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (step !== screen) onNavigate(step, { replace: true })
+  }, [step, screen, onNavigate])
+  useScrollTopOnMount(step)
+  if (step !== 'pagamento') {
+    return <ServicePage key={step} step={step} c={c} t={t} dispatch={dispatch} remaining={remaining} onNavigate={onNavigate} />
+  }
+  return (
+    <PaymentPage order={order} c={c} t={t} dispatch={dispatch} orderDispatch={orderDispatch}
+      remaining={remaining} user={user} onBack={() => onNavigate('clube')} onPaid={onPaid} />
+  )
+}
+
+function PaymentPage({ order, c, t, dispatch, orderDispatch, remaining, user, onBack, onPaid }) {
   // Se a cortesia voltar a valer (ex.: reativada na seleção), os cupons saem: os dois não se somam
   useEffect(() => {
     if (order.courtesy && c.coupons.length) c.coupons.forEach((code) => dispatch({ type: 'removeCoupon', code }))
   }, [order.courtesy, c.coupons, dispatch])
-  const t = useMemo(() => deriveCheckout(c, order), [c, order])
   const [pix, setPix] = useState(null) // null | 'generating' | { code, deadline }
   const [status, setStatus] = useState(null) // null | 'processing' | 'failed' | 'declined'
   const [declinedOrder, setDeclinedOrder] = useState(null) // nº do pedido recusado
@@ -48,24 +52,11 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
   // Dados do cartão ficam aqui para o "Comprar" da barra do celular saber se está tudo preenchido.
   const [card, setCard] = useState({ number: '', name: '', expiry: '', cvv: '' })
   const [cardTouched, setCardTouched] = useState({})
-  const [alertStep, setAlertStep] = useState(null) // etapa obrigatória sinalizada em vermelho
   // Tocou no "Escolha como pagar" ainda bloqueado: a entrega ganha contorno amarelo (alerta) e o texto do pagamento também
   const [warnDelivery, setWarnDelivery] = useState(false)
   const lockedPayment = () => {
     setWarnDelivery(true)
     scrollToId('etapa-entrega')
-  }
-  // Seguro (pedido de 11/12): a pessoa precisa escolher "sim" ou "não"; sem escolha, o card fica amarelo e a página rola até ele
-  const [warnInsurance, setWarnInsurance] = useState(false)
-  const askInsurance = () => {
-    setWarnInsurance(true)
-    scrollToId('etapa-seguro')
-  }
-  useEffect(() => setWarnInsurance(false), [c.insuranceChoice])
-  const [warnClub, setWarnClub] = useState(false)
-  const askClub = () => {
-    setWarnClub(true)
-    scrollToId('etapa-clube')
   }
   // Mesmo alerta amarelo para o pagamento: tocou em "Pagar" no Resumo sem escolher Pix/cartão (ou com o cartão incompleto)
   const [warnPayment, setWarnPayment] = useState(false)
@@ -74,23 +65,16 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
   const [confirmed, setConfirmed] = useState(false)
   useEffect(() => setConfirmed(false), [c.method, c.installments, card])
   const confirm = (e) => {
-    if (t.clubPending) return askClub()
     if (c.method === 'cartao' && !cardValid) return setCardTouched({ number: true, name: true, expiry: true, cvv: true })
     // A etapa só minimiza, sem rolar sozinha (pedido do teste: rolagem automática deixava as pessoas perdidas)
     setConfirmed(true)
   }
   const ready = c.step === 'pagamento' && (c.method === 'pix' || (c.method === 'cartao' && cardValid))
-  // Barra fixa do celular (total, cronômetro e Comprar) só depois de escolher Pix ou cartão
-  const showBar = c.step === 'pagamento' && !!c.method
-  // Respondeu a etapa sinalizada (ou mudou o que faltava): tira o vermelho.
-  useEffect(() => setAlertStep(null), [c.step, c.method, cardValid])
   useEffect(() => setWarnDelivery(false), [c.step, c.deliveryDone])
   useEffect(() => setWarnPayment(false), [c.method, cardValid])
 
   /** "Pagar" no fim do Resumo (celular): se falta algo, sinaliza em amarelo a etapa pendente e rola até ela. */
   const payFromSummary = () => {
-    if (!c.insuranceChoice) return askInsurance()
-    if (t.clubPending) return askClub()
     if (!c.deliveryDone) return lockedPayment()
     if (c.method === 'cartao') setCardTouched({ number: true, name: true, expiry: true, cvv: true })
     setConfirmed(false)
@@ -98,11 +82,7 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
     scrollToId('etapa-pagamento')
   }
   // Mensagem amarela abaixo do botão, enquanto a pendência sinalizada não for resolvida
-  const summaryWarn = warnInsurance
-    ? 'Escolha se quer proteger seus ingressos para continuar.'
-    : warnClub && t.clubPending
-    ? 'Selecione os ingressos do Clube Planeta e salve os dados dos portadores.'
-    : warnDelivery
+  const summaryWarn = warnDelivery
     ? 'Selecione uma modalidade de entrega para continuar.'
     : warnPayment
       ? c.method === 'cartao'
@@ -110,30 +90,12 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
         : 'Selecione uma forma de pagamento para continuar.'
       : null
 
-  /** Comprar (barra do celular): finaliza se estiver tudo pronto; senão sinaliza e rola até a pendência. */
-  const buyMobile = () => {
-    if (!c.insuranceChoice) return askInsurance()
-    if (ready) return confirm() // termos e botão final ficam no Resumo, no fim da página
-    const step = c.step || 'pagamento'
-    if (step === 'pagamento' && c.method === 'cartao') setCardTouched({ number: true, name: true, expiry: true, cvv: true })
-    setAlertStep(step)
-    scrollToId(`etapa-${step}`)
-  }
-
-  // Ao mudar de etapa, levava o usuário até ela. Desligado para o teste com usuários: a etapa respondida
-  // minimiza e a próxima abre, mas a rolagem fica por conta da pessoa. Para religar, AUTO_SCROLL_STEPS = true.
-  const first = useRef(true)
-  useEffect(() => {
-    if (first.current) return void (first.current = false)
-    if (AUTO_SCROLL_STEPS && c.step) scrollToId(`etapa-${c.step}`)
-  }, [c.step])
-
   const finish = (method) =>
     onPaid({
       number: newOrderNumber(),
       email: user?.email,
       method,
-      total: method === 'cartao' ? t.cardTotal : t.total,
+      total: t.payTotal,
       insurance: !!c.insurance,
       club: t.clubCount > 0,
       delivery: c.delivery,
@@ -142,8 +104,6 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
     })
 
   const pay = (method, card) => {
-    if (!c.insuranceChoice) return askInsurance()
-    if (t.clubPending) return askClub()
     setStatus('processing')
     setTimeout(() => {
       // Teste com usuários: o cartão 7777 7777 7777 7777 simula pagamento recusado (qualquer validade, CVV e nome).
@@ -171,8 +131,6 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
   }
 
   const genPix = () => {
-    if (!c.insuranceChoice) return askInsurance()
-    if (t.clubPending) return askClub()
     setPix('generating') // a tela do Pix rola para o topo ao abrir (useScrollTopOnMount)
     setTimeout(() => setPix({ code: pixCode(t.total), deadline: Date.now() + PIX_SECONDS * 1000 }), 1400)
   }
@@ -198,7 +156,7 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
   return (
     <div className="page-x pb-12 pt-6 md:pt-8 lg:pb-16">
       <div className="evento-box">
-        <BackButton onClick={onBack}>Voltar à seleção de ingressos</BackButton>
+        <BackButton onClick={onBack}>Voltar ao Clube Planeta</BackButton>
         <h1 className="sr-only">Finalizar compra</h1>
 
         <div className="mt-4 evento-grid">
@@ -206,17 +164,11 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
             {/* Desktop: evento, ingressos e resumo ficam mesclados num card só na coluna da direita (Figma 10635:226072) */}
             {/* Celular/tablet: o tempo da reserva fica no topo, fora do card do pedido (que desceu para antes do pagamento) */}
             <ReserveTimer remaining={remaining} className="lg:hidden" />
-            {/* Seguro e Clube Planeta num bloco só, com interruptor (Figma 10493:209144) */}
-            <ServicesBlock>
-              <InsuranceStep c={c} t={t} dispatch={dispatch} warn={warnInsurance} />
-              <ClubStep c={c} t={t} dispatch={dispatch} warn={warnClub && t.clubPending} />
-            </ServicesBlock>
-            <DeliveryStep c={c} dispatch={dispatch} alert={alertStep === 'entrega'} warn={warnDelivery} />
+            <DeliveryStep c={c} dispatch={dispatch} warn={warnDelivery} />
             <PaymentStep
               c={c}
               t={t}
               dispatch={dispatch}
-              alert={alertStep === 'pagamento'}
               onPix={genPix}
               card={{ value: card, set: setCard, touched: cardTouched, setTouched: setCardTouched }}
               onCard={() => pay('cartao', card)}
@@ -231,8 +183,7 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
               <MobileOrderCard
                 t={t}
                 order={order}
-                onRemoveCourtesy={removeCourtesy}
-                onRemoveLine={removeLine}
+                orderDispatch={orderDispatch}
                 coupon={<Coupons c={c} t={t} order={order} dispatch={dispatch} embedded />}
                 footer={
                   // Botão de pagar sempre no fim do Resumo. Pronto (entrega + Pix ou cartão válido): termos e ação final.
@@ -268,8 +219,7 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
               t={t}
               order={order}
               remaining={remaining}
-              onRemoveCourtesy={removeCourtesy}
-              onRemoveLine={removeLine}
+              orderDispatch={orderDispatch}
               coupon={<Coupons c={c} t={t} order={order} dispatch={dispatch} embedded />}
             />
           </aside>
@@ -303,95 +253,6 @@ function BackButton({ onClick, children }) {
 
 const pixCode = (total) =>
   `00020126580014BR.GOV.BCB.PIX0136uhuu-${Date.now().toString(36)}520400005303986540${total.toFixed(2).length}${total.toFixed(2)}5802BR5909UHUU.COM6012PORTO ALEGRE62070503***6304`
-
-/* ------------------------------------------------------------------ */
-/* Evento e ingressos (cabeçalho com lista recolhível)                 */
-/* ------------------------------------------------------------------ */
-/** Ingresso de cortesia na finalização (Figma 11061:132097): card verde, selo "Cortesia", Grátis com o valor riscado e "Remover cortesia". */
-function CourtesyItem({ line: l, onRemove }) {
-  return (
-    <li className="flex flex-col gap-3 rounded-2xl border border-[#22c55e] bg-[#f0fdf4] p-4">
-      <div className="flex items-start gap-3">
-        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#22c55e] text-white">
-          <svg viewBox="0 0 24 24" aria-hidden className="size-6 fill-current">
-            <path d="M20 6h-2.18c.11-.31.18-.65.18-1a2.996 2.996 0 0 0-5.5-1.65l-.5.67-.5-.68C10.96 2.54 10.05 2 9 2 7.34 2 6 3.34 6 5c0 .35.07.69.18 1H4c-1.11 0-1.99.89-1.99 2L2 19c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-5-2c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zM9 4c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm11 15H4v-2h16v2zm0-5H4V8h5.08L7 10.83 8.62 12 11 8.76l1-1.36 1 1.36L15.38 12 17 10.83 14.92 8H20v6z" />
-          </svg>
-        </span>
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <p className="flex flex-wrap items-center gap-2 text-sm font-semibold uppercase leading-5 text-ink-3">
-            {sessionTitle(l.session)}
-            <span className="rounded-md bg-[#22c55e] px-[5px] py-px text-[10px] font-medium normal-case leading-4 text-white">Cortesia</span>
-          </p>
-          <p className="text-base font-bold leading-6 text-ink">
-            {l.qty} {l.qty === 1 ? 'ingresso grátis' : 'ingressos grátis'}, {l.sector.name}
-          </p>
-        </div>
-        <div className="flex flex-col items-end gap-0.5">
-          <span className="whitespace-nowrap text-base font-bold leading-6 text-success">Grátis</span>
-          <span className="whitespace-nowrap text-xs leading-4 text-ink-3 line-through">{brl(l.value)}</span>
-        </div>
-      </div>
-      <div className="flex flex-col items-start gap-1">
-        <p className="text-xs leading-4 text-ink-2">
-          {l.qty === 1 ? 'Um dos ingressos escolhidos' : `${l.qty} dos ingressos escolhidos`} sai de graça
-          {l.seats.length > 0 && ` · ${l.seats.length === 1 ? 'assento' : 'assentos'} ${l.seats.join(', ')}`}
-                  {l.holder && ` · ${l.holder.label}`}
-        </p>
-        {/* Remover existe porque cortesia e cupom não se somam: para usar um cupom, a pessoa remove a cortesia */}
-        {onRemove && (
-          <button type="button" onClick={onRemove} className="text-xs font-semibold leading-4 text-danger underline underline-offset-2 hover:no-underline">
-            Remover cortesia
-          </button>
-        )}
-      </div>
-    </li>
-  )
-}
-
-function EventSummary({ order, onRemoveCourtesy }) {
-  const [open, setOpen] = useState(true)
-  const id = useId()
-  return (
-    <Card>
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls={id} className="flex w-full items-start gap-4 text-left">
-        <span className="min-w-0 flex-1">
-          <span className="block font-ui text-[10px] font-semibold uppercase tracking-wide text-ink-2">Espetáculo</span>
-          <span className="mt-2 block text-2xl font-bold leading-tight text-ink md:text-[28px]">{EVENT.title}</span>
-          <span className="mt-1 block font-ui text-xs text-ink-3">{EVENT.venue.name}, {EVENT.venue.city}</span>
-        </span>
-        <Ico name="expand" className={`mt-2 size-6 text-ink transition-transform ${open ? 'rotate-180' : ''}`} />
-      </button>
-      {open && (
-        <ul id={id} className="mt-4 flex flex-col gap-4">
-          {order.lines.map((l) =>
-            l.kind === 'courtesy' ? (
-              <CourtesyItem key={l.key} line={l} onRemove={onRemoveCourtesy} />
-            ) : (
-            // Figma 10115:204765: cada item num fundo claro arredondado, sem linhas divisórias
-            <li key={l.key} className="flex items-center gap-3 rounded-3xl bg-body p-4">
-              <span className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${l.kind === 'combo' ? 'bg-combo-0 text-combo' : 'bg-brand-0 text-brand'}`}>
-                <Ico name="ticket" className="size-6" />
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
-                <span className="block text-sm font-semibold uppercase leading-5 text-ink-3">{sessionTitle(l.session)}</span>
-                <span className="block text-base font-semibold leading-6 text-ink">
-                  {l.kind === 'combo' ? `${l.qty}x ${l.combo.name}, ${l.sector.name}` : `${l.qty} ${l.qty === 1 ? 'ingresso' : 'ingressos'}, ${l.sector.name}`}
-                </span>
-                <span className="block text-sm leading-5 text-ink-3">
-                  {l.kind === 'combo' ? comboDetail(l.combo) : `${l.qty}x ${l.fare.name}`}
-                  {l.seats.length > 0 && ` · ${l.seats.length === 1 ? 'assento' : 'assentos'} ${l.seats.join(', ')}`}
-                  {l.holder && ` · ${l.holder.label}`}
-                </span>
-              </span>
-              <span className="whitespace-nowrap text-base font-semibold leading-6 text-ink">{brl(l.amount)}</span>
-            </li>
-            ),
-          )}
-        </ul>
-      )}
-    </Card>
-  )
-}
 
 /* ------------------------------------------------------------------ */
 /* Blocos de etapa: aberta, concluída, bloqueada                       */
@@ -564,83 +425,87 @@ const PurchaseTerms = ({ action }) => (
   </p>
 )
 
-/* ---------------- Serviços adicionais: Seguro e Clube Planeta num bloco só (Figma 10493:209144) ---------------- */
-/** Bloco "Serviços adicionais" com os dois opcionais, ligados por interruptor (desligados por padrão). */
-function ServicesBlock({ children }) {
+/* ---------------- Serviços adicionais ---------------- */
+function ServicePage({ step, c, t, remaining, dispatch, onNavigate }) {
+  const insurance = step === 'seguro'
+  const choice = insurance ? c.insurance : c.club
+  const [attempted, setAttempted] = useState(false)
+  const invalid = choice === null || (!insurance && t.clubPending)
+  const advance = () => {
+    if (invalid) {
+      setAttempted(true)
+      scrollToId(choice === null ? 'opcoes-servico' : 'portadores')
+      return
+    }
+    onNavigate(insurance ? 'clube' : 'pagamento')
+  }
+
   return (
-    <section aria-labelledby="servicos-t" className="rounded-3xl border border-line bg-white p-6 md:p-8">
-      <div className="flex items-center gap-3">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-brand text-white">
-          <svg viewBox="0 0 24 24" aria-hidden className="size-5 fill-current">
-            <path d="M22.7 19 13.6 9.9c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z" />
-          </svg>
-        </span>
-        <h2 id="servicos-t" className="text-xl font-bold leading-tight text-ink md:text-2xl">
-          Serviços adicionais
-        </h2>
+    <div className="page-x pb-12 pt-6 md:pt-8 lg:pb-16">
+      <div className="mx-auto max-w-[640px]">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
+          <BackButton onClick={() => onNavigate(insurance ? 'ingressos' : 'seguro')}>
+            {insurance ? 'Voltar à seleção de ingressos' : 'Voltar ao seguro'}
+          </BackButton>
+          <ReserveTimer remaining={remaining} className="w-full sm:w-auto" />
+        </div>
+        <Card id={`etapa-${step}`} className="max-sm:!p-4 md:!p-8">
+          <div className="mb-5 flex items-center gap-3">
+            <span className={`flex size-10 shrink-0 items-center justify-center rounded-full ${insurance ? 'bg-blue-50 text-blue-600' : 'bg-brand-0 text-brand'}`}>
+              <Ico name={insurance ? 'shield' : 'tag'} className="size-5" />
+            </span>
+            <div>
+              <Eyebrow>Serviços adicionais · {insurance ? 1 : 2} de 2</Eyebrow>
+              <h1 className="mt-1 text-balance text-2xl font-bold leading-tight text-ink md:text-[28px]">
+                {insurance ? 'Imprevistos acontecem. Proteja seu ingresso.' : 'Clube Planeta'}
+              </h1>
+            </div>
+          </div>
+          {insurance ? (
+            <InsuranceStep c={c} t={t} dispatch={dispatch} warn={attempted} />
+          ) : (
+            <ClubStep c={c} t={t} dispatch={dispatch} warn={attempted} />
+          )}
+          <div className="mt-5 flex justify-end">
+            <PrimaryButton onClick={advance}>Continuar</PrimaryButton>
+          </div>
+        </Card>
       </div>
-      <div className="mt-6 flex flex-col gap-6">{children}</div>
-    </section>
+    </div>
   )
 }
 
-/**
- * Um serviço: ícone, título, "Opcional/Adicionado · valor", interruptor e o link que mostra os detalhes.
- * Desligado: fundo claro e borda colorida. Ligado: card na cor do serviço com texto branco (Figma 10535:188865).
- */
-function ServiceCard({ id, color, tint, iconBg, icon, title, titleOn = title, priceLabel, on, onChange, moreLabel, lessLabel, footer, selection, switchColor = color, defaultOpen = false, children }) {
-  const [open, setOpen] = useState(defaultOpen)
-  const bodyId = `${id}-detalhes`
-  const footerId = `${id}-condicoes`
-  const fg = on ? 'text-white' : 'text-ink'
+function ServiceChoice({ name, label, yes, no, price, value, onChange, warn }) {
+  const blue = name === 'seguro'
   return (
-    <div id={`etapa-${id}`} className="scroll-mt-24 rounded-2xl border p-4 transition-colors md:px-6" style={{ borderColor: color, backgroundColor: on ? color : tint }}>
-      <div className="flex items-center gap-3 md:gap-4">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: on ? '#ffffff' : iconBg, color }}>
-          <Ico name={icon} className="size-[18px]" />
-        </span>
-        {/* Título e valor nunca quebram no meio: lado a lado quando cabem; se não, o valor desce inteiro.
-            No celular título e valor ficam empilhados ao lado do ícone, centralizados com ele. */}
-        <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4">
-          <h3 className={`whitespace-nowrap text-base font-bold leading-6 max-[359px]:whitespace-normal sm:text-lg md:text-xl ${fg}`}>{on ? titleOn : title}</h3>
-          <p className={`whitespace-nowrap font-ui text-xs leading-4 max-[339px]:whitespace-normal sm:text-sm sm:leading-5 ${on ? 'text-white' : 'text-ink-2'}`}>
-            {priceLabel}
-          </p>
-        </div>
-        {/* Checkbox (antes era interruptor): desmarcado, quadrado branco com borda na cor do serviço;
-            marcado, quadrado branco com o check na cor do serviço sobre o card colorido. Área de toque de 44px. */}
-        <label className="relative inline-flex size-11 shrink-0 cursor-pointer items-center justify-center">
-          <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} aria-label={`Adicionar ${title}`} aria-describedby={footer ? footerId : undefined} className="peer sr-only" />
-          <span
-            className="flex size-7 items-center justify-center rounded-md border-2 bg-white transition peer-focus-visible:ring-2 peer-focus-visible:ring-offset-2"
-            style={{ borderColor: on ? '#ffffff' : switchColor, color, '--tw-ring-color': on ? '#ffffff' : switchColor }}
-            aria-hidden="true"
-          >
-            {on && <Ico name="checkRound" className="size-5" />}
+    <fieldset id="opcoes-servico" className="min-w-0 scroll-mt-24 space-y-2">
+      <legend className="sr-only">{label}</legend>
+      {[true, false].map((option) => (
+        <label
+          key={String(option)}
+          className={`flex cursor-pointer items-start gap-2.5 rounded-2xl border px-3 py-3.5 max-[349px]:gap-1.5 max-[349px]:px-2 sm:gap-3 sm:px-4 ${
+            value !== option ? 'border-line hover:border-ink-4'
+              : blue ? 'border-blue-600 bg-blue-50 ring-1 ring-blue-600' : 'border-brand bg-[#fffbfd] ring-1 ring-brand'
+          }`}
+        >
+          <input
+            type="radio"
+            name={name}
+            value={option ? 'sim' : 'nao'}
+            checked={value === option}
+            onChange={() => onChange(option)}
+            className={`mt-1 size-4 shrink-0 ${blue ? 'accent-blue-600' : 'accent-brand'}`}
+          />
+          <span className="min-w-0">
+            <span className="block text-pretty text-base font-semibold leading-6 text-ink max-[349px]:text-sm sm:text-lg">{option ? yes : no}</span>
+            {option && <span className={`mt-0.5 block font-ui text-sm font-semibold leading-5 ${blue ? 'text-blue-700' : 'text-brand-700'}`}>{price}</span>}
           </span>
         </label>
-      </div>
-      {footer && <p id={footerId} className="mt-3 rounded-[14px] border border-line bg-body px-3 py-2.5 font-ui text-sm leading-5 text-ink-2 sm:text-base sm:leading-6">{footer}</p>}
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-        aria-controls={bodyId}
-        className={`mt-3 flex items-center gap-1 text-base font-semibold leading-6 underline underline-offset-2 ${on ? 'text-white' : ''}`}
-        style={on ? undefined : { color }}
-      >
-        {open ? lessLabel : moreLabel}
-        <Ico name="expand" className={`size-4 no-underline transition-transform ${open ? 'rotate-180' : ''}`} />
-      </button>
-      {open && (
-        // Detalhes sempre em painel branco com texto escuro (Figma 10535:188904): a cor do card muda ao marcar/desmarcar
-        // sem afetar a leitura do conteúdo.
-        <div id={bodyId} className={`mt-4 flex flex-col gap-4 rounded-2xl bg-white p-4 font-ui text-sm leading-5 text-ink-2 ${on ? '' : 'border border-line'}`}>
-          {children}
-        </div>
+      ))}
+      {warn && value === null && (
+        <p role="alert" className="font-ui text-sm font-semibold text-danger">Escolha uma opção para continuar.</p>
       )}
-      {selection}
-    </div>
+    </fieldset>
   )
 }
 
@@ -666,60 +531,22 @@ function Perk({ color, no = false, children }) {
 const INSURANCE_COVERS = ['Doença grave', 'Internação hospitalar', 'Morte acidental', 'Fratura óssea', 'Desemprego involuntário']
 
 /* ---------------- Seguro ---------------- */
-// Pedido do CEO (10/12): mais comercial e com uma decisão clara (sim ou não), na mesma página e sem pop-up,
-// no estilo do Mercado Pago. Benefícios e condições ficam recolhidos.
 const BLUE = '#2563eb'
-function InsuranceStep({ c, t, dispatch, warn = false }) {
+function InsuranceStep({ c, t, dispatch, warn }) {
   const [info, setInfo] = useState(false)
   const [open, setOpen] = useState(false)
-  const choice = c.insuranceChoice
-  const opt = (value, title, sub, extra) => {
-    const on = choice === value
-    return (
-      <label
-        className={`flex cursor-pointer items-start gap-3 rounded-2xl border bg-white px-4 py-3.5 transition ${on ? 'ring-1' : 'border-line hover:border-ink-4'}`}
-        style={on ? { borderColor: value === 'sim' ? BLUE : '#737373', '--tw-ring-color': value === 'sim' ? BLUE : '#737373' } : undefined}
-      >
-        <input type="radio" name="seguro" checked={on} onChange={() => dispatch({ type: 'insurance', value })} className="mt-1 size-4 shrink-0" style={{ accentColor: value === 'sim' ? BLUE : '#525252' }} />
-        <span className="min-w-0 flex-1">
-          <span className="block text-base font-semibold leading-6 text-ink">{title}</span>
-          <span className="mt-0.5 block font-ui text-xs leading-4 text-ink-2">{sub}</span>
-        </span>
-        {extra}
-      </label>
-    )
-  }
   return (
-    <div
-      id="etapa-seguro"
-      className={`scroll-mt-24 rounded-2xl border p-4 md:px-6 ${warn ? 'border-2 !border-alert' : ''}`}
-      style={{ borderColor: BLUE, backgroundColor: '#f5f9ff' }}
-    >
-      <div className="flex items-start gap-3 md:gap-4">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white" style={{ color: BLUE }}>
-          <Ico name="shield" className="size-[18px]" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h3 className="text-lg font-bold leading-6 text-ink md:text-xl">Imprevistos acontecem. Proteja seu ingresso.</h3>
-          <p className="mt-1 font-ui text-sm leading-5 text-ink-2">
-            Se uma doença, um acidente ou a perda do emprego te impedir de ir, você recebe de volta o valor do ingresso e da taxa de serviço.
-          </p>
-        </div>
-      </div>
-      <div className="mt-4 flex flex-col gap-2" role="radiogroup" aria-label="Seguro do ingresso">
-        {opt(
-          'sim',
-          'Sim, quero proteger meus ingressos',
-          'Recomendado · reembolso em casos cobertos pela MetLife',
-          <span className="whitespace-nowrap font-ui text-sm font-bold" style={{ color: BLUE }}>+ {brl(t.insuranceValue)}</span>,
-        )}
-        {opt('nao', 'Não, seguir sem proteção', 'Se eu não puder ir, perco o valor pago.')}
-      </div>
-      {warn && (
-        <p role="alert" className="mt-3 flex items-start gap-2 font-ui text-sm font-semibold leading-5 text-alert">
-          <Ico name="error" className="mt-0.5 size-4 shrink-0" /> Escolha uma opção para continuar: proteger ou seguir sem proteção.
-        </p>
-      )}
+    <>
+      <ServiceChoice
+        name="seguro"
+        label="Seguro do ingresso"
+        yes="Sim, quero proteger meus ingressos"
+        no="Não, seguir sem proteção"
+        price={`+ ${brl(t.insuranceValue)} no pedido`}
+        value={c.insurance}
+        onChange={(value) => dispatch({ type: 'insurance', value })}
+        warn={warn}
+      />
       <button
         type="button"
         onClick={() => setOpen(!open)}
@@ -733,8 +560,9 @@ function InsuranceStep({ c, t, dispatch, warn = false }) {
       </button>
       {open && (
         <div id="seguro-detalhes" className="mt-3 flex flex-col gap-4 rounded-2xl border border-line bg-white p-4 font-ui text-sm leading-5 text-ink-2">
+          <p>Se uma doença, um acidente ou a perda do emprego impedir sua ida ao evento, o seguro pode reembolsar o ingresso e a taxa de serviço, conforme a apólice.</p>
           <div>
-            <p className="text-xs font-semibold uppercase leading-4 tracking-wide text-ink-3">O que cobre</p>
+            <p className="text-xs font-semibold uppercase leading-4 tracking-wide text-ink-3">Principais coberturas</p>
             <ul className="mt-2 grid gap-2 sm:grid-cols-2">
               {INSURANCE_COVERS.map((item) => (
                 <Perk key={item} color={BLUE}>{item}</Perk>
@@ -748,21 +576,18 @@ function InsuranceStep({ c, t, dispatch, warn = false }) {
             </ul>
           </div>
           <p className="border-t border-line pt-3 text-xs leading-4 text-ink-3">
-            Seguro oferecido pela MetLife. O pedido de reembolso é feito diretamente com a MetLife, não com a Uhuu, e depende de análise e aprovação. Coberturas conforme a apólice; aplicam-se
-            carências, limites e exclusões.{' '}
+            A MetLife analisa o pedido de reembolso. Consulte as carências, os limites e as exclusões da apólice.{' '}
             <button type="button" onClick={() => setInfo(true)} className="font-semibold underline underline-offset-2 hover:no-underline" style={{ color: BLUE }}>
               Saiba mais
             </button>
+            <span className="mt-2 block"><TermLink href={INSURANCE_TERMS}>Ver todas as coberturas</TermLink></span>
           </p>
         </div>
       )}
       {/* Aceite dos termos sempre visível (pedido do PO) */}
-      <p className="mt-3 rounded-[14px] border border-line bg-white px-3 py-2.5 font-ui text-xs leading-4 text-ink-2 sm:text-sm sm:leading-5">
-        Ao escolher proteger seus ingressos, você contrata o Seguro Ingresso e concorda com seus{' '}
-        <TermLink href={INSURANCE_TERMS}>Termos e Condições</TermLink>.
-        <span className="mt-1 block">
-          Consulte a <TermLink href={INSURANCE_PRIVACY}>Política de Privacidade do seguro</TermLink> para saber como seus dados pessoais são tratados.
-        </span>
+      <p className="mt-4 font-ui text-xs leading-5 text-ink-2 sm:text-sm">
+        Ao contratar o seguro, você concorda com os <TermLink href={INSURANCE_TERMS}>Termos e Condições</TermLink>.
+        {' '}Consulte a <TermLink href={INSURANCE_PRIVACY}>Política de Privacidade do seguro</TermLink>.
       </p>
       <InfoDialog open={info} onClose={() => setInfo(false)} title="Sobre o seguro MetLife">
         <div className="flex flex-col gap-6 font-sans text-base leading-6">
@@ -773,43 +598,54 @@ function InsuranceStep({ c, t, dispatch, warn = false }) {
           <p>Não cobre simples desistência, conflito de agenda ou insatisfação com o evento. Aplicam-se carências, limites e exclusões.</p>
         </div>
       </InfoDialog>
-    </div>
+    </>
   )
 }
 
 /* ---------------- Clube Planeta ---------------- */
-function ClubStep({ c, t, dispatch, warn = false }) {
+function ClubStep({ c, t, dispatch, warn }) {
   const [info, setInfo] = useState(false)
-  const on = !!c.club
+  const [open, setOpen] = useState(true)
   return (
-    <ServiceCard
-      id="clube"
-      color="#ee3680"
-      tint="#fffbfd"
-      iconBg="#fde8f1"
-      icon="tag"
-      title="Clube Planeta"
-      priceLabel={`${on ? 'Ativado' : 'Opcional'} · ${brl(t.clubPricePerTicket)} por ingresso`}
-      on={on}
-      onChange={(v) => dispatch({ type: 'toggle', key: 'club', value: v })}
-      moreLabel="Ver benefícios"
-      lessLabel="Ocultar benefícios"
-      footer={
-        <>
-          O Clube Planeta custa {brl(t.clubPricePerTicket)} por ingresso escolhido, em cobrança única neste pedido.{' '}
-          Consulte os <TermLink href={UHUU_TERMS}>Termos de Uso da Uhuu</TermLink>.
-        </>
-      }
-      selection={on && (
-        <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-line bg-white p-4 text-ink">
+    <>
+      <div className="mb-5 rounded-2xl bg-[#fffbfd] px-4 py-3">
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="clube-detalhes"
+          className="flex items-center gap-1 text-base font-semibold text-brand-700 underline underline-offset-2">
+          {open ? 'Ocultar benefícios' : 'Ver benefícios'}
+          <Ico name="expand" className={`size-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+        <div hidden={!open} id="clube-detalhes" className="mt-3 font-ui">
+          <ul className="grid gap-2">
+            <Perk color="#ee3680">Descontos exclusivos em ingressos parceiros</Perk>
+            <Perk color="#ee3680">Prioridade na compra de eventos selecionados</Perk>
+            <Perk color="#ee3680">Vantagens administradas pela Uhuu</Perk>
+          </ul>
+          <button type="button" onClick={() => setInfo(true)} className="mt-3 text-sm font-semibold text-brand-700 underline underline-offset-2">Saiba mais</button>
+        </div>
+      </div>
+      <ServiceChoice
+        name="clube"
+        label="Adesão ao Clube Planeta"
+        yes="Sim, quero entrar no Clube Planeta"
+        no="Não, seguir sem o Clube Planeta"
+        price={`+ ${brl(t.clubPricePerTicket)} por ingresso`}
+        value={c.club}
+        onChange={(value) => dispatch({ type: 'club', value })}
+        warn={warn}
+      />
+      <p className="mt-3 font-ui text-xs leading-5 text-ink-2 sm:text-sm">
+        Cobrança única por ingresso escolhido. Consulte os <TermLink href={UHUU_TERMS}>Termos de Uso da Uhuu</TermLink>.
+      </p>
+      {c.club && (
+        <div id="portadores" className="mt-5 flex scroll-mt-24 flex-col gap-3 border-t border-line pt-4 text-ink">
           <div>
-            <h4 className="text-base font-bold">Escolha os ingressos para o Clube Planeta</h4>
+            <h2 className="text-lg font-bold">Escolha os ingressos para o Clube Planeta</h2>
             <p className="mt-1 font-ui text-xs text-ink-2">Informe os dados de um portador para cada ingresso escolhido. Use dados fictícios neste teste.</p>
           </div>
           <p className="font-ui text-sm font-semibold" aria-live="polite">
             {t.clubCount} de {t.clubTickets.length} selecionados · {brl(t.clubValue)} no pedido
           </p>
-          {warn && <p role="alert" className="font-ui text-sm font-semibold text-danger">
+          {warn && t.clubPending && <p role="alert" className="font-ui text-sm font-semibold text-danger">
             Selecione pelo menos um ingresso e salve os dados de todos os portadores escolhidos.
           </p>}
           {t.clubTickets.map(({ id, seat, fare, line }, index) => (
@@ -825,27 +661,12 @@ function ClubStep({ c, t, dispatch, warn = false }) {
           ))}
         </div>
       )}
-      // Pedido do marketing (10/12): o Clube Planeta já vem com os benefícios abertos
-      defaultOpen
-    >
-      {/* Mesmo formato do seguro: chamada, benefícios com check e letras miúdas */}
-      <p className="font-sans text-base font-semibold leading-6 text-ink">Benefícios e descontos exclusivos em eventos participantes.</p>
-      <ul className="grid gap-2">
-        <Perk color="#ee3680">Descontos exclusivos em ingressos parceiros</Perk>
-        <Perk color="#ee3680">Prioridade na compra de eventos selecionados</Perk>
-        <Perk color="#ee3680">Vantagens administradas pela Uhuu</Perk>
-      </ul>
-      <p className="border-t border-line pt-3 text-xs leading-4 text-ink-3">
-        <button type="button" onClick={() => setInfo(true)} className="font-semibold text-brand underline underline-offset-2 hover:no-underline">
-          Saiba mais
-        </button>
-      </p>
       <InfoDialog open={info} onClose={() => setInfo(false)} title="Sobre o Clube Planeta">
         <p>Benefícios e descontos exclusivos em eventos e ingressos participantes.</p>
         <p>Descontos em ingressos parceiros, prioridade na compra de eventos selecionados e vantagens administradas pela Uhuu.</p>
         <p>Cobrança única de {brl(t.clubPricePerTicket)} por ingresso escolhido no pedido.</p>
       </InfoDialog>
-    </ServiceCard>
+    </>
   )
 }
 
@@ -1359,7 +1180,7 @@ function CardForm({ c, t, dispatch, card: cs, onSubmit, onConfirm }) {
         </div>
       </div>
       <p className="col-span-2 font-ui text-xs text-ink-3">
-        {valid ? `Total no cartão: ${brl(t.cardTotal)}.` : 'Preencha os dados do cartão para finalizar a compra.'}
+        {valid ? `Total no cartão: ${brl(t.payTotal)}.` : 'Preencha os dados do cartão para finalizar a compra.'}
       </p>
       {/* Desktop: termos e Finalizar compra aqui. Celular: Confirmar leva até o Resumo, onde ficam os termos e o botão */}
       <div className="col-span-2 hidden lg:block">
@@ -1399,7 +1220,7 @@ function SummaryRows({ t, order, className = '' }) {
       {row('Taxa de serviço', brl(t.fee))}
       {t.insurance > 0 && row('Seguro', brl(t.insurance))}
       {t.club > 0 && row('Clube Planeta', brl(t.club))}
-      {row('Entrega', t.shipping === null ? 'A definir' : t.shipping ? brl(t.shipping) : 'Grátis')}
+      {row('Entrega', t.shipping === null ? 'A definir' : t.shipping ? brl(t.shipping) : 'Sem custo')}
       {t.coins > 0 && row('Créditos', `− ${brl(t.coins)}`, 'text-success')}
       {/* Decreto 7.962/2013: juros e taxa de processamento discriminados, mas só quando existem (R$ 0,00 não aparece).
           Taxa de processamento: só no cartão. Juros: só no cartão parcelado. */}
@@ -1413,7 +1234,7 @@ function SummaryRows({ t, order, className = '' }) {
  * Celular/tablet: evento, ingressos e resumo num card só (Figma 10195:63007 "Seus ingressos"):
  * reserva no topo, espetáculo, ingressos em caixas claras, valores, divisor e total.
  */
-function MobileOrderCard({ t, order, onRemoveCourtesy, onRemoveLine = null, remaining = null, id = `${SUMMARY_ID}-m`, coupon = null, footer = null }) {
+function MobileOrderCard({ t, order, orderDispatch, remaining = null, id = `${SUMMARY_ID}-m`, coupon = null, footer = null }) {
   return (
     <Card as="div" id={id} className="flex scroll-mt-24 flex-col gap-4 lg:!p-4">
       {/* Desktop: tempo da reserva dentro do card, no topo; no celular ele fica fora, no topo da página */}
@@ -1425,46 +1246,10 @@ function MobileOrderCard({ t, order, onRemoveCourtesy, onRemoveLine = null, rema
       </div>
       {/* Celular: cupom logo no topo do Resumo (pedido de 10/12), antes dos ingressos */}
       {coupon}
-      <ul className="flex flex-col gap-3">
-        {order.lines.map((l) =>
-          l.kind === 'courtesy' ? (
-            <CourtesyItem key={l.key} line={l} onRemove={onRemoveCourtesy} />
-          ) : (
-          <li key={l.key} className="flex flex-col gap-1.5 rounded-3xl bg-body p-4">
-            <div className="flex items-center gap-2">
-              <p className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold leading-5 text-ink-3">
-                <Ico name="ticket" className={`size-6 shrink-0 ${l.kind === 'combo' ? 'text-combo' : 'text-brand'}`} />
-                {sessionTitle(l.session)}
-              </p>
-              {/* Pedido de 10/12: dá para excluir ingressos também depois da seleção, no resumo */}
-              {onRemoveLine && (
-                <button
-                  type="button"
-                  onClick={() => onRemoveLine(l)}
-                  aria-label={`Remover ${l.kind === 'combo' ? l.combo.name : l.fare.name} de ${l.sector.name}, ${sessionTitle(l.session)}`}
-                  className="flex size-[16px] shrink-0 items-center justify-center rounded border border-danger text-danger hover:bg-[#fef2f2]"
-                >
-                  <Ico name="trash" className="size-3" />
-                </button>
-              )}
-            </div>
-            <p className="text-base font-bold leading-6 text-ink">
-              {l.kind === 'combo' ? `${l.qty}x ${l.combo.name}, ${l.sector.name}` : `${l.qty} ${l.qty === 1 ? 'ingresso' : 'ingressos'}, ${l.sector.name}`}
-            </p>
-            <p className="flex justify-between gap-2 text-sm leading-5 text-ink-2">
-              <span>
-                {l.kind === 'combo' ? comboDetail(l.combo) : `${l.qty}x ${l.fare.name}`}
-                {l.seats.length > 0 && ` · ${l.seats.length === 1 ? 'assento' : 'assentos'} ${l.seats.join(', ')}`}
-                  {l.holder && ` · ${l.holder.label}`}
-              </span>
-              <span className="whitespace-nowrap">{brl(l.amount)}</span>
-            </p>
-            {/* Em qual ingresso o cupom entrou */}
-            <CouponTag items={t.byLine?.[l.key]} />
-          </li>
-          ),
-        )}
-      </ul>
+      <section>
+        <h2 className="mb-3 text-xl font-bold text-ink">Ingressos</h2>
+        <TicketList lines={order.lines} coupons={t.byLine} dispatch={orderDispatch} />
+      </section>
       <SummaryRows t={t} order={order} />
       {/* Pedido do diretor (10/12): total a pagar em destaque */}
       <div className="border-t border-line pt-4">
@@ -1509,7 +1294,7 @@ function Totals({ t, order, remaining, title = 'Total à vista', showTimer = tru
         {/* Adicionais só aparecem quando contratados */}
         {t.insurance > 0 && row('Seguro', brl(t.insurance))}
         {t.club > 0 && row('Clube Planeta', brl(t.club))}
-        {row('Entrega', t.shipping === null ? 'A definir' : t.shipping ? brl(t.shipping) : 'Grátis')}
+        {row('Entrega', t.shipping === null ? 'A definir' : t.shipping ? brl(t.shipping) : 'Sem custo')}
         {t.coins > 0 && row('Créditos', `− ${brl(t.coins)}`, 'text-success')}
       </dl>
       <div className="mt-4 border-t border-line pt-4">
@@ -1524,39 +1309,6 @@ function Totals({ t, order, remaining, title = 'Total à vista', showTimer = tru
   )
 }
 
-
-/** Barra fixa no celular com o total; leva até o resumo. */
-/**
- * Barra fixa no celular: total + Comprar. O botão fica em contorno enquanto falta algo obrigatório
- * (ao tocar, sinaliza a etapa pendente em vermelho e rola até ela) e preenchido quando está tudo pronto.
- */
-function MobileTotal({ total, remaining, ready, onBuy }) {
-  return (
-    <div className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-3 border-t border-line bg-white px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] lg:hidden">
-      <div className="min-w-0 flex-1">
-        <p className="font-ui text-[11px] text-ink-3">
-          Total à vista · <span className={remaining <= 120 ? 'font-semibold text-danger' : ''}>reserva {mmss(remaining)}</span>
-        </p>
-        <p className="text-xl font-bold leading-tight text-ink">{brl(total)}</p>
-      </div>
-      <button
-        type="button"
-        onClick={onBuy}
-        aria-describedby={ready ? undefined : 'comprar-pendente'}
-        className={`min-w-[140px] rounded-full border px-8 py-[13px] font-ui text-[15px] font-semibold leading-[18px] transition ${
-          ready ? 'border-brand bg-brand text-white hover:brightness-110' : 'border-brand bg-white text-brand hover:border-brand-700 hover:text-brand-700'
-        }`}
-      >
-        Comprar
-      </button>
-      {!ready && (
-        <span id="comprar-pendente" className="sr-only">
-          Ainda há etapas obrigatórias pendentes
-        </span>
-      )}
-    </div>
-  )
-}
 
 /* ------------------------------------------------------------------ */
 /* Pix (07 · Gerando Pix, 08 · Pagar com Pix)                          */

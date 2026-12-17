@@ -1,9 +1,5 @@
-// Jornada de compra (Figma "Desktop - Pagamento", 9566:* a 9926:*), com descoberta progressiva:
-// seguro → Clube Planeta → entrega → pagamento. Cada etapa só abre depois que a anterior é respondida.
-// Estado puro (reducer + derive) para trocar pela API real depois.
+// A URL controla as telas de seguro, clube e pagamento. O pedido conserva as escolhas ao voltar.
 import { COMBO_FARES, EVENT } from './eventData.js'
-
-export const STEPS = ['seguro', 'clube', 'entrega', 'pagamento']
 
 export const INSURANCE_RATE = 0.06 // Seguro MetLife: 6% do valor dos ingressos
 export const UHUU_COINS = 50 // Saldo de créditos da conta (antes "moedas Uhuu"; simulação)
@@ -39,15 +35,11 @@ export const COUPONS = {
 }
 
 export const initialCheckout = {
-  // Seguro e Clube Planeta viraram opcionais em destaque (Figma 10337:54950): não são mais etapas,
-  // a jornada já abre na entrega. Os dois começam desmarcados: seguro pré-marcado é arriscado (CDC art. 39, I e III)
-  step: 'entrega', // etapa aberta agora
-  insurance: false, // contratado ou não (marcar/desmarcar não muda a etapa)
-  insuranceChoice: null, // 'sim' | 'nao': escolha explícita no card do seguro (pedido do CEO em 10/12)
-  insuranceDraft: false,
-  club: false,
+  step: 'entrega', // bloco aberto na tela de entrega e pagamento
+  // null = ainda sem resposta, false = recusou, true = optou pelo serviço.
+  insurance: null,
+  club: null,
   clubHolders: {},
-  clubDraft: false,
   delivery: null, // 'bilheteria' | 'expressa'
   address: 'a1',
   pickup: 'p1', // local de retirada (Retirada na bilheteria): ids de EVENT.pickup
@@ -59,26 +51,14 @@ export const initialCheckout = {
   installments: 1,
 }
 
-/** Próxima etapa ainda sem resposta (descoberta progressiva). */
-function nextOpen(c) {
-  if (c.insurance === null) return 'seguro'
-  if (c.club === null) return 'clube'
-  if (!c.deliveryDone) return 'entrega'
-  return 'pagamento'
-}
-
 export function checkoutReducer(c, a) {
   switch (a.type) {
-    case 'edit': {
-      // Reabre uma etapa já respondida; o rascunho começa com a resposta atual.
-      const drafts = a.step === 'seguro' ? { insuranceDraft: !!c.insurance } : a.step === 'clube' ? { clubDraft: !!c.club } : {}
-      return { ...c, ...drafts, step: a.step, ...(a.step === 'entrega' ? { deliveryDone: false } : {}) }
-    }
-    case 'draft':
-      return { ...c, [a.key]: a.value }
-    case 'toggle': // seguro / clube: só liga ou desliga, sem mexer na etapa aberta
-      if (a.key === 'club' && !a.value) return { ...c, club: false, clubHolders: {} }
-      return { ...c, [a.key]: a.value }
+    case 'edit':
+      return { ...c, step: 'entrega', deliveryDone: false }
+    case 'insurance':
+      return { ...c, insurance: a.value }
+    case 'club':
+      return { ...c, club: a.value, clubHolders: a.value ? c.clubHolders : {} }
     case 'clubSelect': {
       const clubHolders = { ...c.clubHolders }
       if (a.selected) clubHolders[a.id] = null
@@ -92,12 +72,6 @@ export function checkoutReducer(c, a) {
       const next = Object.entries(c.clubHolders).filter(([id]) => a.ticketIds.has(id))
       return next.length === Object.keys(c.clubHolders).length ? c : { ...c, clubHolders: Object.fromEntries(next) }
     }
-    case 'insurance': // escolha "sim, quero proteger" / "não, seguir sem proteção"
-      return { ...c, insuranceChoice: a.value, insurance: a.value === 'sim' }
-    case 'answer': {
-      const next = { ...c, [a.key]: a.value }
-      return { ...next, step: nextOpen(next) }
-    }
     case 'delivery':
       // Trocar de modalidade sempre pede a confirmação de novo (endereço ou local de retirada)
       return { ...c, delivery: a.id, deliveryDone: false }
@@ -109,10 +83,8 @@ export function checkoutReducer(c, a) {
       const id = `n${c.addresses.length + 1}`
       return { ...c, addresses: [...c.addresses, { ...a.address, id }], address: id }
     }
-    case 'confirmDelivery': {
-      const next = { ...c, deliveryDone: true }
-      return { ...next, step: nextOpen(next) }
-    }
+    case 'confirmDelivery':
+      return { ...c, deliveryDone: true, step: 'pagamento' }
     case 'coupon':
       return { ...c, coupons: [...c.coupons, a.code] }
     case 'removeCoupon':
@@ -234,7 +206,7 @@ export function deriveCheckout(c, order) {
     clubPricePerTicket,
     clubTickets,
     clubCount: clubSelection.length,
-    clubPending: c.club && (!clubSelection.length || clubSelection.some(({ id }) => !c.clubHolders[id])),
+    clubPending: c.club === true && (!clubSelection.length || clubSelection.some(({ id }) => !c.clubHolders[id])),
     clubValue,
     insurance,
     club,
