@@ -287,7 +287,7 @@ function ModalityPicker({ session, selected, onPick }) {
   const individualFrom = Math.min(...open.map((s) => minFare(s, session)))
   const opts = [
     { id: 'individual', title: 'Ingressos individuais', from: individualFrom, icon: 'ticket', on: 'bg-brand', iconIdle: 'bg-brand-0 text-brand', iconOn: 'bg-brand-0 text-brand' },
-    { id: 'combo', title: 'Combo promocional', desc: 'Ingressos com desconto ou cortesia', off: 50, tag: 'Limitado', icon: 'tickets', on: 'bg-combo', iconIdle: 'bg-combo-0 text-combo', iconOn: 'bg-combo-0 text-combo' },
+    { id: 'combo', title: 'Combo de ingressos', desc: 'Ingressos com desconto ou cortesia', off: 50, tag: 'Limitado', icon: 'tickets', on: 'bg-combo', iconIdle: 'bg-combo-0 text-combo', iconOn: 'bg-combo-0 text-combo' },
   ]
   return (
     <Card className="modalidades max-sm:!p-4">
@@ -461,6 +461,21 @@ function Sectors({ order, dispatch, session, onMap, progress = null }) {
 }
 
 /** Detalhes do setor: o que tem e o que cobre (abre pelo ícone de informação). */
+function SectorInfoButton({ sector, onInfo }) {
+  if (!onInfo) return null
+  return (
+    <button
+      type="button"
+      onClick={onInfo}
+      aria-haspopup="dialog"
+      aria-label={`Informações sobre o setor ${sector.name}`}
+      className="pointer-events-auto relative z-10 -my-1 ml-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full align-middle text-ink-3 hover:bg-body-3 hover:text-ink"
+    >
+      <Ico name="info" className="size-[18px]" />
+    </button>
+  )
+}
+
 function SectorInfoDialog({ sector, onClose }) {
   return (
     <Dialog open={!!sector} onClose={onClose} labelledBy="setor-info-titulo">
@@ -536,17 +551,7 @@ function SectorRow({ sector, session, open, onToggle, onInfo, count, price, pric
           )}
           <span className={`flex items-center ${small ? 'text-base' : 'text-lg'} font-semibold leading-6 ${disabled ? 'text-ink-3' : 'text-ink'}`}>
             <span className="min-w-0 break-words">{sector.name}</span>
-            {onInfo && (
-              <button
-                type="button"
-                onClick={onInfo}
-                aria-haspopup="dialog"
-                aria-label={`Informações sobre o setor ${sector.name}`}
-                className="pointer-events-auto relative z-10 -my-1 ml-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full align-middle text-ink-3 hover:bg-body-3 hover:text-ink"
-              >
-                <Ico name="info" className="size-[18px]" />
-              </button>
-            )}
+            <SectorInfoButton sector={sector} onInfo={onInfo} />
           </span>
           <span className="block font-ui text-xs leading-4 text-ink-3">{sub ?? lotLabel(sector)}</span>
         </span>
@@ -1229,10 +1234,11 @@ function SeatBody({ sector, order, dispatch, session, nested = false }) {
 /* Combos disponíveis (Figma 9828:108506)                              */
 /* ------------------------------------------------------------------ */
 function Combos({ order, dispatch, session, onMap }) {
+  const [info, setInfo] = useState(null)
   return (
     <Card className="max-sm:!p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <CardTitle>Combo promocional</CardTitle>
+        <CardTitle>Combo de ingressos</CardTitle>
         <MapButton onClick={onMap} />
       </div>
 
@@ -1246,6 +1252,7 @@ function Combos({ order, dispatch, session, onMap }) {
             <li key={c.id} id={`item-${c.id}`} className="scroll-mt-28">
               <ComboRow
                 combo={c}
+                onInfo={sector.info ? () => setInfo(sector) : undefined}
                 sector={sector}
                 session={session}
                 state={state}
@@ -1261,11 +1268,12 @@ function Combos({ order, dispatch, session, onMap }) {
         })}
       </ul>
       <Note className="mt-4">Nos combos com assento marcado, escolha um assento por ingresso no mapa.</Note>
+      <SectorInfoDialog sector={info} onClose={() => setInfo(null)} />
     </Card>
   )
 }
 
-function ComboRow({ combo, sector, session, state, open, onToggle, onQty }) {
+function ComboRow({ combo, sector, session, state, open, onInfo, onToggle, onQty }) {
   const seated = sector.kind === 'assento'
   const price = comboPrice(combo, session)
   const missing = seated ? state.n * combo.size - state.seats.length : 0
@@ -1296,7 +1304,10 @@ function ComboRow({ combo, sector, session, state, open, onToggle, onQty }) {
       </span>
       <span className="combo-setor">
         {sector.badge && <Badge>{sector.badge}</Badge>}
-        <span className="text-sm font-medium leading-5 text-ink-2">{sector.name}</span>
+        <span className="inline-flex items-center text-sm font-medium leading-5 text-ink-2">
+          {sector.name}
+          <SectorInfoButton sector={sector} onInfo={onInfo} />
+        </span>
       </span>
       <span className="combo-preco">
         <span className="whitespace-nowrap text-base font-bold leading-5 text-ink">{brl(price)}</span>
@@ -1311,7 +1322,14 @@ function ComboRow({ combo, sector, session, state, open, onToggle, onQty }) {
   // Com assento marcado: a linha expande o mapa para escolher os assentos (1 combo = 1 mapa).
   if (seated) {
     return (
-      <button type="button" onClick={onToggle} aria-expanded={open} className={frame}>
+      <div className={`relative ${frame}`}>
+        <button
+          type="button"
+          className="absolute inset-0 rounded-[14px]"
+          onClick={onToggle}
+          aria-expanded={open}
+          aria-label={`Escolher assentos do combo ${combo.name}`}
+        />
         {body}
         {/* Mesma largura do Stepper (104px) no desktop, para nome, setor e preço ficarem alinhados entre combos livres e com assento */}
         <span className="flex shrink-0 justify-end md:w-[104px]">
@@ -1319,7 +1337,7 @@ function ComboRow({ combo, sector, session, state, open, onToggle, onQty }) {
             <Ico name="expand" className={`size-5 transition-transform ${open ? 'rotate-180' : ''}`} />
           </span>
         </span>
-      </button>
+      </div>
     )
   }
   // Setor livre: basta a quantidade, não há mapa nem tarifa para escolher.

@@ -562,11 +562,12 @@ function InsuranceStep({ c, t, dispatch, warn }) {
         <div id="seguro-detalhes" className="mt-3 flex flex-col gap-4 rounded-2xl border border-line bg-white p-4 font-ui text-sm leading-5 text-ink-2">
           <p>Se uma doença, um acidente ou a perda do emprego impedir sua ida ao evento, o seguro pode reembolsar o ingresso e a taxa de serviço, conforme a apólice.</p>
           <div>
-            <p className="text-xs font-semibold uppercase leading-4 tracking-wide text-ink-3">Principais coberturas</p>
+            <p className="text-xs font-semibold uppercase leading-4 tracking-wide text-ink-3">Exemplos de coberturas</p>
             <ul className="mt-2 grid gap-2 sm:grid-cols-2">
               {INSURANCE_COVERS.map((item) => (
                 <Perk key={item} color={BLUE}>{item}</Perk>
               ))}
+              <Perk color={BLUE}><TermLink href={INSURANCE_TERMS}>Ver outras coberturas na apólice</TermLink></Perk>
             </ul>
           </div>
           <div>
@@ -580,7 +581,6 @@ function InsuranceStep({ c, t, dispatch, warn }) {
             <button type="button" onClick={() => setInfo(true)} className="font-semibold underline underline-offset-2 hover:no-underline" style={{ color: BLUE }}>
               Saiba mais
             </button>
-            <span className="mt-2 block"><TermLink href={INSURANCE_TERMS}>Ver todas as coberturas</TermLink></span>
           </p>
         </div>
       )}
@@ -608,7 +608,17 @@ function ClubStep({ c, t, dispatch, warn }) {
   const [open, setOpen] = useState(true)
   return (
     <>
-      <div className="mb-5 rounded-2xl bg-[#fffbfd] px-4 py-3">
+      <ServiceChoice
+        name="clube"
+        label="Adesão ao Clube Planeta"
+        yes="Sim, quero entrar no Clube Planeta"
+        no="Não, seguir sem o Clube Planeta"
+        price={`+ ${brl(t.clubPricePerTicket)} por ingresso`}
+        value={c.club}
+        onChange={(value) => dispatch({ type: 'club', value })}
+        warn={warn}
+      />
+      <div className="mt-3 rounded-2xl bg-[#fffbfd] px-4 py-3">
         <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="clube-detalhes"
           className="flex items-center gap-1 text-base font-semibold text-brand-700 underline underline-offset-2">
           {open ? 'Ocultar benefícios' : 'Ver benefícios'}
@@ -623,16 +633,6 @@ function ClubStep({ c, t, dispatch, warn }) {
           <button type="button" onClick={() => setInfo(true)} className="mt-3 text-sm font-semibold text-brand-700 underline underline-offset-2">Saiba mais</button>
         </div>
       </div>
-      <ServiceChoice
-        name="clube"
-        label="Adesão ao Clube Planeta"
-        yes="Sim, quero entrar no Clube Planeta"
-        no="Não, seguir sem o Clube Planeta"
-        price={`+ ${brl(t.clubPricePerTicket)} por ingresso`}
-        value={c.club}
-        onChange={(value) => dispatch({ type: 'club', value })}
-        warn={warn}
-      />
       <p className="mt-3 font-ui text-xs leading-5 text-ink-2 sm:text-sm">
         Cobrança única por ingresso escolhido. Consulte os <TermLink href={UHUU_TERMS}>Termos de Uso da Uhuu</TermLink>.
       </p>
