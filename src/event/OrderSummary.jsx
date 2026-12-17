@@ -167,7 +167,7 @@ export function TicketList({ lines, coupons, dispatch, onPending, confirmRemoval
                 line={line}
                 coupons={coupons?.[line.key]}
                 onPending={onPending}
-                onRemove={() => remove(line)}
+                onRemove={dispatch ? () => remove(line) : null}
                 confirmRemoval={confirmRemoval}
               />
             ))}
@@ -203,13 +203,13 @@ function SummaryLine({ line: l, onRemove, onPending, coupons = null, confirmRemo
             <span className="text-[10px] font-medium leading-4 text-ink-3 line-through">{brl(l.value)}</span>
           </div>
         </div>
-        <RemoveButton
+        {onRemove && <RemoveButton
           label="Remover a cortesia do pedido"
           onRemove={onRemove}
           confirmTitle={confirmRemoval && 'Remover o benefício de cortesia?'}
         >
           Os ingressos permanecem no pedido e o total será recalculado sem a cortesia.
-        </RemoveButton>
+        </RemoveButton>}
       </li>
     )
   }
@@ -247,7 +247,7 @@ function SummaryLine({ line: l, onRemove, onPending, coupons = null, confirmRemo
             ))}
         </div>
       </div>
-      <RemoveButton
+      {onRemove && <RemoveButton
         label={label}
         onRemove={onRemove}
         className="mt-0.5"
@@ -261,7 +261,7 @@ function SummaryLine({ line: l, onRemove, onPending, coupons = null, confirmRemo
         </div>
         {isCombo && <p className="mt-3">Este combo inclui {l.combo.size} ingressos.</p>}
         {l.qty > 1 && <p className="mt-3">A quantidade passará de <strong>{l.qty}</strong> para <strong>{l.qty - 1}</strong>.</p>}
-      </RemoveButton>
+      </RemoveButton>}
     </li>
   )
 }
@@ -294,15 +294,6 @@ function ToggleIcon({ open }) {
 export function MobileBuyBar({ order, derived: d, dispatch, onFees, onBuy, checkout = null, checkoutDispatch = null }) {
   const cp = useCoupon(checkout, d)
   const [open, setOpen] = useState(false)
-  const panelId = useId()
-  const panel = useRef(null)
-  // A barra cresce e encolhe como uma gaveta (antes trocava de tamanho de uma vez)
-  const sheet = useHeightTween(open)
-  useModalBehavior(open, () => setOpen(false))
-  useEffect(() => {
-    if (open) panel.current?.focus()
-  }, [open])
-
   // Pendência: fecha o resumo e rola até onde resolver (sem abrir o teclado)
   const goTo = (l) => {
     setOpen(false)
@@ -323,6 +314,43 @@ export function MobileBuyBar({ order, derived: d, dispatch, onFees, onBuy, check
       )}
     </div>
   )
+
+  return (
+    <MobileSummaryBar open={open} setOpen={setOpen} count={d.count} total={cp.total} action={buy}>
+      <SummaryDetails
+        order={order}
+        derived={d}
+        dispatch={dispatch}
+        onGoPending={goTo}
+        checkout={checkout}
+        checkoutDispatch={checkoutDispatch}
+        feesLink={
+          <button type="button" onClick={onFees} className="flex items-center gap-2 self-start text-base font-semibold leading-6 text-brand underline hover:no-underline">
+            <Ico name="info" className="size-4" /> Entenda as taxas
+          </button>
+        }
+      />
+      <div className="flex flex-col gap-2">
+        <BuyButton d={d} onBuy={onBuy} onPending={goToPendingHolder} onPendingFare={goToPendingFare} className="w-full" />
+        {!d.canBuy && d.count > 0 && !d.holderPending && (
+          <p className="text-center font-ui text-xs text-orange" aria-live="polite">
+            {d.blocker}
+          </p>
+        )}
+      </div>
+    </MobileSummaryBar>
+  )
+}
+
+export function MobileSummaryBar({ open, setOpen, count, total, action, children, caption = 'total à vista' }) {
+  const panelId = useId()
+  const panel = useRef(null)
+  // A barra cresce e encolhe como uma gaveta (antes trocava de tamanho de uma vez)
+  const sheet = useHeightTween(open)
+  useModalBehavior(open, () => setOpen(false))
+  useEffect(() => {
+    if (open) panel.current?.focus()
+  }, [open])
 
   return (
     <div className="lg:hidden">
@@ -349,27 +377,7 @@ export function MobileBuyBar({ order, derived: d, dispatch, onFees, onBuy, check
                 <span className="text-2xl font-semibold leading-none text-black">Ingressos</span>
               </span>
             </button>
-            <SummaryDetails
-              order={order}
-              derived={d}
-              dispatch={dispatch}
-              onGoPending={goTo}
-              checkout={checkout}
-              checkoutDispatch={checkoutDispatch}
-              feesLink={
-                <button type="button" onClick={onFees} className="flex items-center gap-2 self-start text-base font-semibold leading-6 text-brand underline hover:no-underline">
-                  <Ico name="info" className="size-4" /> Entenda as taxas
-                </button>
-              }
-            />
-            <div className="flex flex-col gap-2">
-              <BuyButton d={d} onBuy={onBuy} onPending={goToPendingHolder} onPendingFare={goToPendingFare} className="w-full" />
-              {!d.canBuy && d.count > 0 && !d.holderPending && (
-                <p className="text-center font-ui text-xs text-orange" aria-live="polite">
-                  {d.blocker}
-                </p>
-              )}
-            </div>
+            {children}
           </div>
         ) : (
           <>
@@ -385,12 +393,12 @@ export function MobileBuyBar({ order, derived: d, dispatch, onFees, onBuy, check
                 <ToggleIcon open={false} />
                 <span className="flex flex-col gap-1 whitespace-nowrap">
                   <span className="text-xs font-light leading-4 text-ink-3">
-                    {d.count} {d.count === 1 ? 'ingresso' : 'ingressos'} • total à vista
+                    {count} {count === 1 ? 'ingresso' : 'ingressos'} • {caption}
                   </span>
-                  <span className="text-xl font-semibold leading-none text-black">{brl(cp.total)}</span>
+                  <span className="text-xl font-semibold leading-none text-black" aria-live="polite">{brl(total)}</span>
                 </span>
               </button>
-              {buy}
+              {action}
             </div>
           </>
         )}

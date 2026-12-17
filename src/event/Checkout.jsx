@@ -14,7 +14,7 @@ import {
   newOrderNumber,
   onlyDigits,
 } from './checkout.js'
-import { ReserveTimer, TicketList, mmss } from './OrderSummary.jsx'
+import { MobileSummaryBar, ReserveTimer, TicketList, mmss } from './OrderSummary.jsx'
 import { Coupons } from './Coupons.jsx'
 import { Card, Dialog, Eyebrow, Ico, brl, useScrollTopOnMount } from './parts.jsx'
 
@@ -32,7 +32,7 @@ export default function Checkout({ order, checkout: c, dispatch, orderDispatch, 
   }, [step, screen, onNavigate])
   useScrollTopOnMount(step)
   if (step !== 'pagamento') {
-    return <ServicePage key={step} step={step} c={c} t={t} dispatch={dispatch} remaining={remaining} onNavigate={onNavigate} />
+    return <ServicePage order={order} key={step} step={step} c={c} t={t} dispatch={dispatch} remaining={remaining} onNavigate={onNavigate} />
   }
   return (
     <PaymentPage order={order} c={c} t={t} dispatch={dispatch} orderDispatch={orderDispatch}
@@ -426,7 +426,8 @@ const PurchaseTerms = ({ action }) => (
 )
 
 /* ---------------- Serviços adicionais ---------------- */
-function ServicePage({ step, c, t, remaining, dispatch, onNavigate }) {
+function ServicePage({ order, step, c, t, remaining, dispatch, onNavigate }) {
+  const [summaryOpen, setSummaryOpen] = useState(false)
   const insurance = step === 'seguro'
   const choice = insurance ? c.insurance : c.club
   const [attempted, setAttempted] = useState(false)
@@ -441,7 +442,7 @@ function ServicePage({ step, c, t, remaining, dispatch, onNavigate }) {
   }
 
   return (
-    <div className="page-x pb-12 pt-6 md:pt-8 lg:pb-16">
+    <div className="page-x pb-32 pt-6 md:pt-8 lg:pb-16">
       <div className="mx-auto max-w-[640px]">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
           <BackButton onClick={() => onNavigate(insurance ? 'ingressos' : 'seguro')}>
@@ -466,11 +467,27 @@ function ServicePage({ step, c, t, remaining, dispatch, onNavigate }) {
           ) : (
             <ClubStep c={c} t={t} dispatch={dispatch} warn={attempted} />
           )}
-          <div className="mt-5 flex justify-end">
+          <div className="mt-5 hidden justify-end lg:flex">
             <PrimaryButton onClick={advance}>Continuar</PrimaryButton>
           </div>
         </Card>
       </div>
+      <MobileSummaryBar
+        open={summaryOpen}
+        setOpen={setSummaryOpen}
+        count={order.count}
+        total={t.payTotal}
+        caption="total parcial"
+        action={<PrimaryButton className="min-w-0 flex-1 !px-2" onClick={advance}>Continuar</PrimaryButton>}
+      >
+        <TicketList lines={order.lines} coupons={t.byLine} />
+        <SummaryRows t={t} order={order} />
+        <div className="flex items-center justify-between border-t border-line pt-4 text-lg font-bold">
+          Total parcial
+          <span className="text-2xl text-brand">{brl(t.payTotal)}</span>
+        </div>
+        <PrimaryButton onClick={() => setSummaryOpen(false)}>Voltar ao {insurance ? 'seguro' : 'Clube Planeta'}</PrimaryButton>
+      </MobileSummaryBar>
     </div>
   )
 }
@@ -651,8 +668,8 @@ function ClubStep({ c, t, dispatch, warn }) {
           {t.clubTickets.map(({ id, seat, fare, line }, index) => (
             <ClubTicket
               key={id}
-              label={`Ingresso ${index + 1} · ${line.sector.name}${seat ? ` · Assento ${seat}` : ''}`}
-              detail={[fare, sessionTitle(line.session)].filter(Boolean).join(' · ')}
+              label={`Ingresso ${index + 1} · ${fare || line.sector.name}`}
+              detail={[fare && line.sector.name, seat && `Assento ${seat}`, sessionTitle(line.session)].filter(Boolean).join(' · ')}
               selected={Object.hasOwn(c.clubHolders, id)}
               holder={c.clubHolders[id]}
               onSelect={(selected) => dispatch({ type: 'clubSelect', id, selected })}
