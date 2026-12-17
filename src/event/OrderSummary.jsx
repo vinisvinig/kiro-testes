@@ -4,7 +4,7 @@ import { useModalBehavior } from '../components/home/ui.jsx'
 import { comboDetail, sessionTitle } from './eventData.js'
 import { deriveCheckout } from './checkout.js'
 import { CouponTag, Coupons } from './Coupons.jsx'
-import { Card, CourtesyHint, Eyebrow, Ico, brl, useHeightTween } from './parts.jsx'
+import { Card, CourtesyHint, Eyebrow, Ico, RemoveButton, brl, useHeightTween } from './parts.jsx'
 
 export const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 
@@ -140,7 +140,7 @@ export function OrderSummary({ order, derived, dispatch, onFees, onBuy, remainin
 }
 
 /** A data identifica a sessão. Cada linha tem sua própria tarifa, setor e ação de remoção. */
-export function TicketList({ lines, coupons, dispatch, onPending }) {
+export function TicketList({ lines, coupons, dispatch, onPending, confirmRemoval = false }) {
   const sessions = new Map()
   for (const line of lines) {
     const id = line.session.id
@@ -155,14 +155,21 @@ export function TicketList({ lines, coupons, dispatch, onPending }) {
   return (
     <div className="flex flex-col gap-3">
       {[...sessions].map(([id, items]) => (
-        <section key={id} className="rounded-2xl border border-line px-3 py-3">
-          <h3 className="flex items-center gap-2 text-sm font-bold leading-5 text-ink">
+        <section key={id} className="overflow-hidden rounded-2xl border border-line bg-white">
+          <h3 className="flex items-center gap-2 px-3 py-2.5 text-sm font-bold leading-5 text-ink">
             <Ico name="ticket" className="size-5 text-brand" />
             {sessionTitle(items[0].session)}
           </h3>
-          <ul className="mt-2 divide-y divide-line">
+          <ul className="divide-y divide-body-3">
             {items.map((line) => (
-              <SummaryLine key={line.key} line={line} coupons={coupons?.[line.key]} onPending={onPending} onRemove={() => remove(line)} />
+              <SummaryLine
+                key={line.key}
+                line={line}
+                coupons={coupons?.[line.key]}
+                onPending={onPending}
+                onRemove={() => remove(line)}
+                confirmRemoval={confirmRemoval}
+              />
             ))}
           </ul>
         </section>
@@ -171,12 +178,15 @@ export function TicketList({ lines, coupons, dispatch, onPending }) {
   )
 }
 
-function SummaryLine({ line: l, onRemove, onPending, coupons = null }) {
+function SummaryLine({ line: l, onRemove, onPending, coupons = null, confirmRemoval }) {
+  const date = sessionTitle(l.session)
+  const seats = l.seats.length ? ` · ${l.seats.length === 1 ? 'Assento' : 'Assentos'} ${l.seats.join(', ')}` : ''
+  const location = l.sector.name + seats
   // Ingresso de cortesia: linha própria em verde, valor "Grátis" e lixeira que remove só a cortesia
   // Ingresso de cortesia (Figma 11061:138879): verde, "Cortesia · setor", Grátis com o valor riscado e lixeira
   if (l.kind === 'courtesy') {
     return (
-      <li className="flex items-center gap-4 rounded-xl border border-[#22c55e] bg-[#f0fdf4] px-3 py-2">
+      <li className="flex items-start gap-3 bg-[#f0fdf4] px-3 py-2.5">
         <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">
             <p className="text-xs leading-4">
@@ -193,14 +203,13 @@ function SummaryLine({ line: l, onRemove, onPending, coupons = null }) {
             <span className="text-[10px] font-medium leading-4 text-ink-3 line-through">{brl(l.value)}</span>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onRemove}
-          aria-label="Remover a cortesia do pedido"
-          className="flex size-[16px] shrink-0 items-center justify-center rounded border border-danger bg-[#fef2f2] text-danger hover:brightness-95"
+        <RemoveButton
+          label="Remover a cortesia do pedido"
+          onRemove={onRemove}
+          confirmTitle={confirmRemoval && 'Remover o benefício de cortesia?'}
         >
-          <Ico name="trash" className="size-3" />
-        </button>
+          Os ingressos permanecem no pedido e o total será recalculado sem a cortesia.
+        </RemoveButton>
       </li>
     )
   }
@@ -211,16 +220,15 @@ function SummaryLine({ line: l, onRemove, onPending, coupons = null }) {
   else if (l.fare?.validator && !l.holder) pending = 'Validação pendente'
   const canGo = !!onPending && !isCombo && (!l.fare || (l.fare.validator && !l.holder))
 
-  const what = isCombo ? `${l.qty}x Combo ${l.combo.name}` : `${l.qty}x ${l.fare?.name ?? 'Tarifa a definir'}`
+  const name = isCombo ? `Combo ${l.combo.name}` : l.fare?.name ?? 'Tarifa a definir'
+  const unit = isCombo ? 'combo' : 'ingresso'
+  const label = `Remover 1x ${name} de ${location}, ${date}${l.holder ? ', ' + l.holder.label : ''}`
 
   return (
-    <li className="flex items-start gap-3 py-2.5 first:pt-0 last:pb-0">
+    <li className="flex items-start gap-3 px-3 py-2.5 odd:bg-body-2 even:bg-white">
       <div className="min-w-0 flex-1">
-        <p className={`text-base font-semibold leading-5 ${isCombo ? 'text-combo' : 'text-ink'}`}>{what}</p>
-        <p className="mt-0.5 font-ui text-xs leading-4 text-ink-2">
-          {l.sector.name}
-          {l.seats.length > 0 && ` · ${l.seats.length === 1 ? 'Assento' : 'Assentos'} ${l.seats.join(', ')}`}
-        </p>
+        <p className={`text-base font-semibold leading-5 ${isCombo ? 'text-combo' : 'text-ink'}`}>{l.qty}x {name}</p>
+        <p className="mt-0.5 font-ui text-xs leading-4 text-ink-2">{location}</p>
         {isCombo && <p className="font-ui text-xs leading-4 text-ink-3">{comboDetail(l.combo)}</p>}
         <div className="mt-1 flex flex-col items-start gap-1">
           <span className="font-ui text-xs font-bold text-ink">{isCombo || l.fare ? brl(l.amount) : '—'}</span>
@@ -239,14 +247,21 @@ function SummaryLine({ line: l, onRemove, onPending, coupons = null }) {
             ))}
         </div>
       </div>
-      <button
-        type="button"
-        onClick={onRemove}
-        aria-label={`Remover ${what} de ${l.sector.name}, ${sessionTitle(l.session)}`}
-        className="flex size-[16px] shrink-0 items-center justify-center rounded border border-danger text-danger hover:bg-[#fef2f2]"
+      <RemoveButton
+        label={label}
+        onRemove={onRemove}
+        className="mt-0.5"
+        confirmTitle={confirmRemoval && `Remover ${l.qty > 1 ? '1' : 'este'} ${unit}?`}
       >
-        <Ico name="trash" className="size-3" />
-      </button>
+        <div className="rounded-xl bg-body-2 p-3">
+          <p className="font-sans text-base font-bold text-ink">{name}</p>
+          <p>{location}</p>
+          <p>{date}</p>
+          {l.holder && <p>{l.holder.label}</p>}
+        </div>
+        {isCombo && <p className="mt-3">Este combo inclui {l.combo.size} ingressos.</p>}
+        {l.qty > 1 && <p className="mt-3">A quantidade passará de <strong>{l.qty}</strong> para <strong>{l.qty - 1}</strong>.</p>}
+      </RemoveButton>
     </li>
   )
 }
@@ -358,14 +373,14 @@ export function MobileBuyBar({ order, derived: d, dispatch, onFees, onBuy, check
           </div>
         ) : (
           <>
-            <div className="flex items-center gap-6 p-4">
+            <div className="flex items-center gap-3 p-4 min-[375px]:gap-6">
               <button
                 type="button"
                 onClick={() => setOpen(true)}
                 aria-expanded={false}
                 aria-controls={panelId}
                 aria-label="Ver resumo do pedido"
-                className="-m-1 flex shrink-0 items-center gap-6 rounded-lg p-1 text-left"
+                className="-m-1 flex shrink-0 items-center gap-2 rounded-lg p-1 text-left min-[375px]:gap-6"
               >
                 <ToggleIcon open={false} />
                 <span className="flex flex-col gap-1 whitespace-nowrap">
@@ -394,7 +409,7 @@ function BuyButton({ d, onBuy, onPending, onPendingFare, className = '' }) {
         type="button"
         onClick={fare ? onPendingFare : onPending}
         aria-describedby="comprar-pendente-codigo"
-        className={`rounded-full bg-mark px-6 py-[14px] font-ui text-[15px] font-semibold leading-[18px] text-ink transition hover:brightness-95 ${className}`}
+        className={`rounded-full bg-mark px-6 py-[14px] max-[375px]:px-3 font-ui text-[15px] font-semibold leading-[18px] text-ink transition hover:brightness-95 ${className}`}
       >
         Pendente
         <span id="comprar-pendente-codigo" className="sr-only">
@@ -408,7 +423,7 @@ function BuyButton({ d, onBuy, onPending, onPendingFare, className = '' }) {
       type="button"
       onClick={onBuy}
       disabled={!d.canBuy}
-      className={`rounded-full bg-brand px-6 py-[14px] font-ui text-[15px] font-semibold leading-[18px] text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:bg-brand/30 ${className}`}
+      className={`rounded-full bg-brand px-6 py-[14px] max-[375px]:px-3 font-ui text-[15px] font-semibold leading-[18px] text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:bg-brand/30 ${className}`}
     >
       Comprar
     </button>

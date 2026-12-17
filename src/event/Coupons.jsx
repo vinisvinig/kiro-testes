@@ -2,7 +2,7 @@
 // Pedido de 10/12: o cupom aparece já na etapa de seleção e continua na finalização, reforçando o uso.
 import { useId, useState } from 'react'
 import { checkCoupon } from './checkout.js'
-import { Card, Ico, brl } from './parts.jsx'
+import { Card, Ico, RemoveButton, brl } from './parts.jsx'
 
 /** Selo do cupom no ingresso em que ele entrou ("Cupom DESCONTO10 · − R$ 19,55"). */
 export function CouponTag({ items, className = '' }) {
@@ -20,7 +20,7 @@ export function CouponTag({ items, className = '' }) {
   )
 }
 
-export function Coupons({ c, t, order, dispatch, embedded = false, title = null, collapsible = false }) {
+export function Coupons({ c, t, order, dispatch, embedded = false, title = null, collapsible = false, confirmRemoval = false }) {
   // embedded: dentro do Resumo (celular), numa caixa clara em vez de um card próprio
   const Box = embedded ? EmbeddedBox : Card
   const id = useId()
@@ -64,7 +64,7 @@ export function Coupons({ c, t, order, dispatch, embedded = false, title = null,
       {t.applied.length > 0 && (
         <ul className="mt-4 flex flex-col gap-2">
           {t.applied.map((a) => (
-            <li key={a.code} className="flex items-center gap-3 rounded-xl border border-line bg-body-2 px-3 py-2.5">
+            <li key={a.code} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-xl border border-line bg-body-2 px-3 py-2.5 min-[360px]:flex">
               <span className="min-w-0 flex-1">
                 <span className="block font-ui text-sm font-semibold text-ink">{a.code}</span>
                 {/* Em quantos ingressos o cupom entrou e, se o pedido tiver menos, até quantos ele vale */}
@@ -73,15 +73,15 @@ export function Coupons({ c, t, order, dispatch, embedded = false, title = null,
                   Aplica em {a.max} {a.max === 1 ? 'ingresso' : 'ingressos'}
                 </span>
               </span>
-              <span className="font-ui text-sm font-semibold text-success">− {brl(a.off)}</span>
-              <button
-                type="button"
-                onClick={() => dispatch({ type: 'removeCoupon', code: a.code })}
-                aria-label={`Remover cupom ${a.code}`}
-                className="flex size-8 items-center justify-center rounded-lg border border-danger text-danger hover:bg-[#fef2f2]"
+              <span className="col-start-1 row-start-2 whitespace-nowrap font-ui text-sm font-semibold text-success">− {brl(a.off)}</span>
+              <RemoveButton
+                className="col-start-2 row-start-1 mt-0.5 self-start"
+                label={`Remover cupom ${a.code}`}
+                onRemove={() => dispatch({ type: 'removeCoupon', code: a.code })}
+                confirmTitle={confirmRemoval && 'Remover este cupom?'}
               >
-                <Ico name="trash" className="size-4" />
-              </button>
+                O desconto do cupom <strong>{a.code}</strong> será retirado do pedido.
+              </RemoveButton>
             </li>
           ))}
         </ul>

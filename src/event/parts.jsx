@@ -1,5 +1,5 @@
 // Peças compartilhadas pela Página do evento e pela seleção de ingressos.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { asset, useIsDesktop, useModalBehavior } from '../components/home/ui.jsx'
 
@@ -428,7 +428,7 @@ const FEES = [
   ['pix', 'Outras formas de pagamento', 'PIX ou outras opções podem ter condições diferentes.'],
 ]
 
-export function Dialog({ open, onClose, labelledBy, children, className = 'max-w-[390px]' }) {
+export function Dialog({ open, onClose, labelledBy, children, onKeyDown, className = 'max-w-[390px]' }) {
   const ref = useRef(null)
   useModalBehavior(open, onClose)
   useEffect(() => {
@@ -444,6 +444,7 @@ export function Dialog({ open, onClose, labelledBy, children, className = 'max-w
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
+        onKeyDown={onKeyDown}
         tabIndex={-1}
         onMouseDown={(e) => e.stopPropagation()}
         className={`max-h-[calc(100dvh-24px)] w-full overflow-y-auto rounded-3xl bg-white p-6 outline-none ${className}`}
@@ -452,6 +453,57 @@ export function Dialog({ open, onClose, labelledBy, children, className = 'max-w
       </div>
     </div>,
     document.body,
+  )
+}
+
+// O botão mede 16 px. A área transparente ao redor facilita o toque sem deslocar o texto.
+export function RemoveButton({ label, onRemove, confirmTitle, children, className = '' }) {
+  const [open, setOpen] = useState(false)
+  const trigger = useRef(null)
+  const titleId = useId()
+  const close = () => {
+    setOpen(false)
+    trigger.current?.focus({ preventScroll: true })
+  }
+  // Durante a confirmação, Tab alterna entre as duas ações, sem alcançar o pagamento atrás.
+  const focusActions = (e) => {
+    if (e.key !== 'Tab') return
+    e.preventDefault()
+    const [cancel, remove] = e.currentTarget.querySelectorAll('button')
+    const toRemove = e.target === cancel || (e.target === e.currentTarget && e.shiftKey)
+    if (toRemove) remove.focus()
+    else cancel.focus()
+  }
+  return (
+    <>
+      <button
+        ref={trigger}
+        type="button"
+        aria-label={label}
+        aria-haspopup={confirmTitle ? 'dialog' : undefined}
+        onClick={confirmTitle ? () => setOpen(true) : onRemove}
+        className={`relative flex size-[16px] shrink-0 items-center justify-center rounded border border-danger bg-white text-danger after:absolute after:-inset-2 hover:bg-[#fef2f2] focus-visible:outline-offset-2 ${className}`}
+      >
+        <Ico name="trash" className="size-3" />
+      </button>
+      {open && (
+        <Dialog open onClose={close} labelledBy={titleId} onKeyDown={focusActions}>
+          <h2 id={titleId} className="text-2xl font-bold leading-tight text-ink">{confirmTitle}</h2>
+          <div className="mt-3 font-ui text-sm leading-5 text-ink-2">{children}</div>
+          <div className="mt-6 grid grid-cols-2 gap-3 font-ui text-sm font-semibold">
+            <button type="button" onClick={close} className="rounded-full border border-line py-3 text-ink hover:bg-body-2">
+              Cancelar
+            </button>
+            <button type="button" onClick={() => {
+              close()
+              onRemove()
+            }} className="rounded-full bg-red-700 py-3 text-white hover:bg-red-800">
+              Remover
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </>
   )
 }
 

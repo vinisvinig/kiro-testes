@@ -28,7 +28,7 @@ import {
   occupiedFor,
 } from './eventData.js'
 import { deriveOrder, keyOf, roomIn, takenElsewhere, usedHolders } from './order.js'
-import { Badge, Card, CardTitle, Collapse, CourtesyHint, Dialog, Eyebrow, Ico, InfoBanner, MapDialog, Note, Stepper, VenueMap, brl } from './parts.jsx'
+import { Badge, Card, CardTitle, Collapse, CourtesyHint, Dialog, Eyebrow, Ico, InfoBanner, MapDialog, Note, RemoveButton, Stepper, VenueMap, brl } from './parts.jsx'
 import { OrderSummary, MobileBuyBar } from './OrderSummary.jsx'
 import { useDragScroll } from '../components/home/ui.jsx'
 
@@ -689,14 +689,7 @@ function PendingTicket({ id, title, onRemove, children }) {
           <span className="block text-sm font-semibold text-ink">{title}</span>
           <span className="block font-ui text-xs font-semibold text-alert">Validação pendente</span>
         </span>
-        <button
-          type="button"
-          onClick={onRemove}
-          aria-label={`Remover ${title}`}
-          className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-danger text-danger hover:bg-[#fef2f2]"
-        >
-          <Ico name="trash" className="size-4" />
-        </button>
+        <RemoveButton label={`Remover ${title}`} onRemove={onRemove} className="mt-0.5 self-start" />
       </div>
       <div className="px-3 pb-3">{children}</div>
     </div>
@@ -1195,19 +1188,16 @@ function SeatBody({ sector, order, dispatch, session, nested = false }) {
                       <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-brand font-ui text-xs font-semibold text-white">{s.id}</span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-semibold text-ink">{f?.name}</span>
-                        <span className="block font-ui text-xs text-ink-3">
-                          Linha {s.id[0]} · Assento {s.id.slice(1)} · {f ? `${brl(f.price)} + taxa ${brl(f.price * SERVICE_FEE)}` : ''}
-                        </span>
+                        <span className="block font-ui text-xs text-ink-3">Linha {s.id[0]} · Assento {s.id.slice(1)}</span>
+                        {f && (
+                          <span className="flex flex-wrap gap-x-1 font-ui text-xs text-ink-2">
+                            <span className="whitespace-nowrap">{brl(f.price)}</span>
+                            <Fee value={f.price} />
+                          </span>
+                        )}
                         {pending && <span className="block font-ui text-xs font-semibold text-alert">Validação pendente</span>}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => toggle(s.id)}
-                        aria-label={`Remover assento ${s.id}`}
-                        className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-danger text-danger hover:bg-[#fef2f2]"
-                      >
-                        <Ico name="trash" className="size-4" />
-                      </button>
+                      <RemoveButton label={`Remover assento ${s.id}`} onRemove={() => toggle(s.id)} className="mt-0.5 self-start" />
                     </div>
                     {f?.validator && (
                       <div className="px-3 pb-3">

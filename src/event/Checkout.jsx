@@ -184,7 +184,7 @@ function PaymentPage({ order, c, t, dispatch, orderDispatch, remaining, user, on
                 t={t}
                 order={order}
                 orderDispatch={orderDispatch}
-                coupon={<Coupons c={c} t={t} order={order} dispatch={dispatch} embedded />}
+                coupon={<Coupons c={c} t={t} order={order} dispatch={dispatch} embedded confirmRemoval />}
                 footer={
                   // Botão de pagar sempre no fim do Resumo. Pronto (entrega + Pix ou cartão válido): termos e ação final.
                   // Faltando algo: o toque destaca em amarelo a etapa pendente (entrega ou pagamento), como no bloco bloqueado.
@@ -220,7 +220,7 @@ function PaymentPage({ order, c, t, dispatch, orderDispatch, remaining, user, on
               order={order}
               remaining={remaining}
               orderDispatch={orderDispatch}
-              coupon={<Coupons c={c} t={t} order={order} dispatch={dispatch} embedded />}
+              coupon={<Coupons c={c} t={t} order={order} dispatch={dispatch} embedded confirmRemoval />}
             />
           </aside>
         </div>
@@ -1248,7 +1248,7 @@ function MobileOrderCard({ t, order, orderDispatch, remaining = null, id = `${SU
       {coupon}
       <section>
         <h2 className="mb-3 text-xl font-bold text-ink">Ingressos</h2>
-        <TicketList lines={order.lines} coupons={t.byLine} dispatch={orderDispatch} />
+        <TicketList lines={order.lines} coupons={t.byLine} dispatch={orderDispatch} confirmRemoval />
       </section>
       <SummaryRows t={t} order={order} />
       {/* Pedido do diretor (10/12): total a pagar em destaque */}

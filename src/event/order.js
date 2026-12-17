@@ -140,12 +140,19 @@ export function orderReducer(o, a) {
       return { ...o, combos: { ...o.combos, [k]: { n: seats.length ? 1 : 0, seats } } }
     }
     case 'removeLine': {
-      if (a.combo) return { ...o, combos: { ...o.combos, [a.key]: { n: 0, seats: [] } } }
-      const [, sector] = split(a.key)
+      // A chave da linha inclui a sessão, que pode ser diferente da data em exibição.
+      if (a.combo) {
+        const combo = o.combos[a.key]
+        if (!combo?.n) return o
+        const n = combo.n - 1
+        return { ...o, combos: { ...o.combos, [a.key]: { n, seats: n ? combo.seats : [] } } }
+      }
+      const [session, sector] = split(a.key)
       if (sectorById(sector).kind === 'assento') {
-        // Ingresso com benefício: a linha é de 1 assento só
-        const list = (o.seats[a.key] || []).filter((s) => (a.seat ? s.id !== a.seat : (s.fare || null) !== a.fare))
-        return { ...o, seats: { ...o.seats, [a.key]: list } }
+        if (!a.seat) return o
+        const list = (o.seats[a.key] || []).filter((s) => s.id !== a.seat)
+        const close = session === o.sessionId && sector === o.open && a.seat === o.openSeat
+        return { ...o, seats: { ...o.seats, [a.key]: list }, openSeat: close ? null : o.openSeat }
       }
       const hk = `${a.key}|${a.fare}`
       if (a.holder != null) {
@@ -153,7 +160,9 @@ export function orderReducer(o, a) {
         const list = (o.holders[hk] || []).filter((_, i) => i !== a.holder)
         return { ...o, qty: { ...o.qty, [a.key]: { ...o.qty[a.key], [a.fare]: list.length } }, holders: { ...o.holders, [hk]: list } }
       }
-      return { ...o, qty: { ...o.qty, [a.key]: { ...o.qty[a.key], [a.fare]: 0 } }, holders: { ...o.holders, [hk]: [] } }
+      const qty = o.qty[a.key]
+      if (!qty?.[a.fare]) return o
+      return { ...o, qty: { ...o.qty, [a.key]: { ...qty, [a.fare]: qty[a.fare] - 1 } } }
     }
     case 'courtesy': // remover (on: false) ou voltar a usar (on: true) a cortesia automática
       return { ...o, noCourtesy: !a.on }
@@ -170,16 +179,7 @@ const sessionOrder = (id) => SESSIONS.findIndex((s) => s.id === id)
 export function deriveOrder(o) {
   const lines = []
 
-  // Ingressos individuais, agrupados por data + setor + tarifa
-  const fareLine = (k, sector, session, fare) => {
-    const key = `${k}:${fare?.id ?? 'pendente'}`
-    let line = lines.find((l) => l.key === key)
-    if (!line) {
-      line = { key, groupKey: k, kind: 'fare', session, sector, fare, qty: 0, tickets: 0, seats: [], amount: 0 }
-      lines.push(line)
-    }
-    return line
-  }
+  // Setor livre agrupa por sessão, setor e tarifa. Benefícios identificam cada titular.
   for (const [k, q] of Object.entries(o.qty)) {
     const [sid, secId] = split(k)
     const session = sessionById(sid)
@@ -197,10 +197,10 @@ export function deriveOrder(o) {
         })
         continue
       }
-      const l = fareLine(k, sector, session, f)
-      l.qty += n
-      l.tickets += n
-      l.amount += n * f.price
+      lines.push({
+        key: `${k}:${f.id}`, groupKey: k, kind: 'fare', session, sector, fare: f,
+        qty: n, tickets: n, seats: [], amount: n * f.price,
+      })
     }
   }
   for (const [k, list] of Object.entries(o.seats)) {
@@ -210,16 +210,12 @@ export function deriveOrder(o) {
     const fares = faresFor(sector, session)
     for (const s of list) {
       const f = fares.find((x) => x.id === s.fare) || null
-      if (f?.validator) {
-        // Assento com benefício: linha própria; sem titular validado fica "Validação pendente"
-        lines.push({ key: `${k}:${s.id}`, groupKey: k, kind: 'fare', session, sector, fare: f, qty: 1, tickets: 1, seats: [s.id], amount: f.price, holder: s.holder || null, seat: s.id, pendingId: s.id })
-        continue
-      }
-      const l = fareLine(k, sector, session, f)
-      l.qty += 1
-      l.tickets += 1
-      l.seats.push(s.id)
-      l.amount += f?.price ?? 0
+      // Cada cadeira mantém a própria identidade, mesmo com duas tarifas iguais.
+      lines.push({
+        key: `${k}:${s.id}`, groupKey: k, kind: 'fare', session, sector, fare: f,
+        qty: 1, tickets: 1, seats: [s.id], seat: s.id, amount: f?.price ?? 0,
+        holder: s.holder || null, pendingId: s.id,
+      })
     }
   }
 
