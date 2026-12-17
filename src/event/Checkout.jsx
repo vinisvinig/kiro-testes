@@ -1040,19 +1040,19 @@ function PaymentStep({ c, t, dispatch, onPix, onCard, card, alert, onLocked, war
           <span className="absolute left-0.5 top-0.5 size-5 rounded-full bg-white shadow transition peer-checked:translate-x-5" />
         </span>
       </label>
-      {/* "Sobre a moeda Uhuu" (Figma 9968:42371) */}
+      {/* Ajuda sobre créditos (Figma 9968:42371) */}
       <InfoDialog open={coinsInfo} onClose={() => setCoinsInfo(false)} title="O que são os créditos?">
         <p className="font-sans text-base leading-6">
-          Créditos são valores que ficam na sua conta Uhuu, criados para garantir que você consiga fazer uma compra utilizando o valor pago em pedidos com eventos cancelados.
+          Créditos são valores que você tem disponíveis para usar como pagamento na compra de ingressos de outros eventos da mesma produtora na Uhuu.
         </p>
         <div className="rounded-2xl bg-body-2 p-4 font-sans text-sm leading-5 text-ink-2">
           <p className="font-bold">Regras:</p>
           <ul className="mt-2.5 flex list-disc flex-col gap-2.5 pl-5">
-            <li>Ao solicitar a troca por crédito, o seu pedido e ingressos serão cancelados</li>
-            <li>Os créditos só podem ser gastos em eventos da mesma produtora</li>
-            <li>Você não pode resgatar seus créditos, apenas gastar na plataforma em eventos da mesma produtora</li>
-            <li>Os créditos somente serão gerados na carteira do consumidor que realizou a compra</li>
-            <li>Você não pode utilizar seus créditos em pedidos contendo mais de um evento</li>
+            <li>A solicitação de troca por créditos deve ser realizada até 48 horas antes da data do evento ou do vencimento do voucher.</li>
+            <li>Ao solicitar a troca por crédito, o seu pedido e ingressos serão cancelados.</li>
+            <li>Os créditos só podem ser gastos em eventos da mesma produtora.</li>
+            <li>Você não pode resgatar seus créditos, apenas gastar na plataforma em eventos da mesma produtora.</li>
+            <li>Os créditos são intransferíveis e serão gerados exclusivamente na carteira do consumidor responsável pela realização da compra.</li>
           </ul>
         </div>
       </InfoDialog>
