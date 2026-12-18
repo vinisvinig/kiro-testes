@@ -17,6 +17,9 @@ export default function OrderSuccess({ result, onHome }) {
   useScrollTopOnMount(result?.number)
   const [copied, setCopied] = useState(false)
   const [notice, setNotice] = useState('')
+  const clubDetails = result.club
+    ? `${result.club.count} ${result.club.count === 1 ? 'ingresso vinculado' : 'ingressos vinculados'} · ${brl(result.club.total)}`
+    : null
   const soon = (what) => setNotice(`${what} estará disponível na próxima fase do projeto.`)
 
   const copy = async () => {
@@ -36,6 +39,8 @@ export default function OrderSuccess({ result, onHome }) {
       `Pedido #${result.number}`,
       EVENT.title,
       `${result.tickets} ${result.tickets === 1 ? 'ingresso' : 'ingressos'}`,
+      ...(result.insurance ? ['Seguro Ingresso Protegido contratado'] : []),
+      ...(clubDetails ? [`Clube Planeta: ${clubDetails}`] : []),
       `Total pago: ${brl(result.total)} (${result.method === 'pix' ? 'Pix' : 'Cartão de crédito'})`,
     ].join('\n')
     const a = document.createElement('a')
@@ -131,6 +136,18 @@ export default function OrderSuccess({ result, onHome }) {
               <p className="mt-3 font-ui text-sm leading-6 text-ink-2">
                 A seguradora enviará um e-mail com todos os detalhes da sua cobertura e instruções sobre como acionar o seguro caso necessário.
               </p>
+            </Card>
+          )}
+
+          {clubDetails && (
+            <Card className="!bg-brand-0">
+              <p className="flex items-center gap-3 text-base font-bold text-ink">
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-white text-brand">
+                  <Ico name="tag" className="size-4" />
+                </span>
+                Adesão ao Clube Planeta confirmada
+              </p>
+              <p className="mt-3 font-ui text-sm leading-6 text-ink-2">{clubDetails}</p>
             </Card>
           )}
 

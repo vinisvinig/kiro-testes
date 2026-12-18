@@ -97,7 +97,7 @@ function PaymentPage({ order, c, t, dispatch, orderDispatch, remaining, user, on
       method,
       total: t.payTotal,
       insurance: !!c.insurance,
-      club: t.clubCount > 0,
+      club: t.clubCount > 0 ? { count: t.clubCount, total: t.clubValue } : null,
       delivery: c.delivery,
       pickup: c.delivery === 'bilheteria' ? (EVENT.pickup || []).find((p) => p.id === c.pickup) : null,
       tickets: order.count,

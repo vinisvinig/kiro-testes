@@ -523,8 +523,7 @@ function PricesCard() {
   const shown = more ? rows : rows.slice(0, 3)
   return (
     <Card className="md:!p-8">
-      <Eyebrow>Ingressos & benefícios</Eyebrow>
-      <CardTitle className="mt-2">Preços e tipos de ingresso</CardTitle>
+      <CardTitle>Preços e tipos de ingresso</CardTitle>
       {/* Caixas "Ingresso" e "Combo" ocultas (Figma 10145:90808): no teste pareciam botões e confundiram mais do que explicaram.
       <ul className="mt-6 grid gap-4 sm:grid-cols-2">
         <InfoTile title="Ingresso" titleClass="text-brand" gap="gap-2">
@@ -556,16 +555,19 @@ function PricesCard() {
               <p className="text-base font-semibold leading-6 text-ink">{r.name}</p>
               <p className="text-sm leading-5 text-ink-2">{r.trait}</p>
             </div>
-            <div role="cell" className="flex flex-col gap-2">
-              <p className="text-lg font-bold leading-[22px] text-brand">A partir de {brl(r.price)}</p>
-              <p className="text-sm leading-5 text-ink-2">Taxa a partir de {brl(r.fee)}</p>
-              <p className="text-sm font-semibold leading-5 text-ink">Total a partir de {brl(r.price + r.fee)}</p>
+            <div role="cell" className="flex flex-col gap-1">
+              <p className="text-xs leading-4 text-ink-2">A partir de</p>
+              <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                <span className="whitespace-nowrap text-lg font-bold leading-[22px] text-brand">{brl(r.price)}</span>
+                <span className="whitespace-nowrap text-sm leading-5 text-ink-2">+ taxa {brl(r.fee)}</span>
+              </p>
+              <p className="text-sm font-semibold leading-5 text-ink">Total {brl(r.price + r.fee)}</p>
             </div>
           </div>
         ))}
       </div>
       <p className="mt-4 text-xs leading-4 text-ink-2">
-        Obs.: Valores e taxas a partir de, sujeitos à disponibilidade. Setores e tipos de ingresso podem esgotar até a seleção.
+        Valores sujeitos à disponibilidade. Setores e tipos de ingresso podem esgotar até a seleção.
       </p>
       {/* "Ver mais": tipos de ingresso e condições (Figma 10596:46607, Estado=Expandido) */}
       {more && (
