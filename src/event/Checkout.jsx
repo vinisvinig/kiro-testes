@@ -443,34 +443,43 @@ function ServicePage({ order, step, c, t, remaining, dispatch, onNavigate }) {
 
   return (
     <div className="page-x pb-32 pt-6 md:pt-8 lg:pb-16">
-      <div className="mx-auto max-w-[640px]">
+      <div className="evento-box max-lg:max-w-[640px]">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
           <BackButton onClick={() => onNavigate(insurance ? 'ingressos' : 'seguro')}>
             {insurance ? 'Voltar à seleção de ingressos' : 'Voltar ao seguro'}
           </BackButton>
-          <ReserveTimer remaining={remaining} className="w-full sm:w-auto" />
+          <ReserveTimer remaining={remaining} className="w-full sm:w-auto lg:hidden" />
         </div>
-        <Card id={`etapa-${step}`} className="max-sm:!p-4 md:!p-8">
-          <div className="mb-5 flex items-center gap-3">
-            <span className={`flex size-10 shrink-0 items-center justify-center rounded-full ${insurance ? 'bg-blue-50 text-blue-600' : 'bg-brand-0 text-brand'}`}>
-              <Ico name={insurance ? 'shield' : 'tag'} className="size-5" />
-            </span>
-            <div>
-              <Eyebrow>Serviços adicionais · {insurance ? 1 : 2} de 2</Eyebrow>
-              <h1 className="mt-1 text-balance text-2xl font-bold leading-tight text-ink md:text-[28px]">
-                {insurance ? 'Imprevistos acontecem. Proteja seu ingresso.' : 'Clube Planeta'}
-              </h1>
+        <div className="evento-grid items-start">
+          <Card id={`etapa-${step}`} className="max-sm:!p-4 md:!p-8">
+            <div className="mb-5 flex items-center gap-3">
+              <span className={`flex size-10 shrink-0 items-center justify-center rounded-full ${insurance ? 'bg-blue-50 text-blue-600' : 'bg-brand-0 text-brand'}`}>
+                <Ico name={insurance ? 'shield' : 'tag'} className="size-5" />
+              </span>
+              <div>
+                <Eyebrow>Serviços adicionais · {insurance ? 1 : 2} de 2</Eyebrow>
+                <h1 className="mt-1 text-balance text-2xl font-bold leading-tight text-ink md:text-[28px]">
+                  {insurance ? 'Imprevistos acontecem. Proteja seu ingresso.' : 'Clube Planeta'}
+                </h1>
+              </div>
             </div>
-          </div>
-          {insurance ? (
-            <InsuranceStep c={c} t={t} dispatch={dispatch} warn={attempted} />
-          ) : (
-            <ClubStep c={c} t={t} dispatch={dispatch} warn={attempted} />
-          )}
-          <div className="mt-5 hidden justify-end lg:flex">
-            <PrimaryButton onClick={advance}>Continuar</PrimaryButton>
-          </div>
-        </Card>
+            {insurance ? (
+              <InsuranceStep c={c} t={t} dispatch={dispatch} warn={attempted} />
+            ) : (
+              <ClubStep c={c} t={t} dispatch={dispatch} warn={attempted} />
+            )}
+            <div className="mt-5 hidden justify-end lg:flex">
+              <PrimaryButton onClick={advance}>Continuar</PrimaryButton>
+            </div>
+          </Card>
+          <aside className="hidden min-w-0 lg:block" aria-label="Resumo do pedido">
+            <Card className="flex flex-col gap-4 lg:!p-4">
+              <ReserveTimer remaining={remaining} />
+              <h2 className="text-xl font-bold text-ink">Resumo do pedido</h2>
+              <ServiceSummary order={order} t={t} />
+            </Card>
+          </aside>
+        </div>
       </div>
       <MobileSummaryBar
         open={summaryOpen}
@@ -480,15 +489,23 @@ function ServicePage({ order, step, c, t, remaining, dispatch, onNavigate }) {
         caption="total parcial"
         action={<PrimaryButton className="min-w-0 flex-1 !px-2" onClick={advance}>Continuar</PrimaryButton>}
       >
-        <TicketList lines={order.lines} coupons={t.byLine} />
-        <SummaryRows t={t} order={order} />
-        <div className="flex items-center justify-between border-t border-line pt-4 text-lg font-bold">
-          Total parcial
-          <span className="text-2xl text-brand">{brl(t.payTotal)}</span>
-        </div>
+        <ServiceSummary order={order} t={t} />
         <PrimaryButton onClick={() => setSummaryOpen(false)}>Voltar ao {insurance ? 'seguro' : 'Clube Planeta'}</PrimaryButton>
       </MobileSummaryBar>
     </div>
+  )
+}
+
+function ServiceSummary({ order, t }) {
+  return (
+    <>
+      <TicketList lines={order.lines} coupons={t.byLine} />
+      <SummaryRows t={t} order={order} />
+      <div className="flex items-center justify-between border-t border-line pt-4 text-lg font-bold">
+        Total parcial
+        <span className="text-2xl text-brand" aria-live="polite">{brl(t.payTotal)}</span>
+      </div>
+    </>
   )
 }
 
@@ -1023,7 +1040,6 @@ function PaymentStep({ c, t, dispatch, onPix, onCard, card, alert, onLocked, war
       onEdit={onEdit}
       icon="card"
       title={confirmed ? 'Pagamento' : 'Escolha como pagar'}
-      subtitle="Selecione uma forma de pagamento para continuar"
       lockedText="Disponível após escolher a entrega"
     >
       {/* Moedas: faixa discreta; Pix e cartão logo abaixo ganham mais destaque (Figma 9807:159890) */}
@@ -1117,7 +1133,6 @@ function PaymentStep({ c, t, dispatch, onPix, onCard, card, alert, onLocked, war
         </div>
       )}
       {c.method === 'cartao' && <CardForm c={c} t={t} dispatch={dispatch} card={card} onSubmit={onCard} onConfirm={onConfirm} />}
-      {!c.method && <p className="mt-4 font-ui text-xs text-ink-3">Escolha Pix ou Cartão de crédito para continuar.</p>}
     </StepShell>
   )
 }

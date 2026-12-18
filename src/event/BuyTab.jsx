@@ -159,10 +159,7 @@ function SessionPicker({ selected, counts, onPick }) {
   return (
     <Card className="max-sm:!p-4">
       <div className="flex items-center justify-between gap-3">
-        <div>
-          <Eyebrow>Sessão</Eyebrow>
-          <CardTitle className="mt-2">Escolha uma data ou passaporte</CardTitle>
-        </div>
+        <CardTitle>Escolha uma data ou passaporte</CardTitle>
         <div className="flex shrink-0 gap-1.5 md:gap-2">
           {[
             [-1, 'left', 'Datas anteriores'],
@@ -382,10 +379,7 @@ function Sectors({ order, dispatch, session, onMap, progress = null }) {
   return (
     <Card className="max-sm:!p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <Eyebrow>Setores</Eyebrow>
-          <CardTitle className="mt-2">Escolha onde você quer ficar</CardTitle>
-        </div>
+        <CardTitle>Escolha onde você quer ficar</CardTitle>
         <MapButton onClick={onMap} />
       </div>
       {/* Com um setor aberto, o aviso aparece dentro dele (perto dos botões +); aqui só quando nenhum está aberto */}
