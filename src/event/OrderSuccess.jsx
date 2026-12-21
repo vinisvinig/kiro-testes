@@ -13,6 +13,15 @@ const SUGGESTED = (() => {
   return [...same, ...rest].slice(0, 3)
 })()
 
+function downloadText(filename, lines) {
+  const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 export default function OrderSuccess({ result, onHome }) {
   useScrollTopOnMount(result?.number)
   const [copied, setCopied] = useState(false)
@@ -33,8 +42,8 @@ export default function OrderSuccess({ result, onHome }) {
   }
 
   // Comprovante simples em texto até existir o PDF real do ingresso.
-  const download = () => {
-    const text = [
+  const download = () =>
+    downloadText(`pedido-${result.number}.txt`, [
       'Uhuu.com — comprovante do pedido',
       `Pedido #${result.number}`,
       EVENT.title,
@@ -42,13 +51,17 @@ export default function OrderSuccess({ result, onHome }) {
       ...(result.insurance ? ['Seguro Ingresso Protegido contratado'] : []),
       ...(clubDetails ? [`Clube Planeta: ${clubDetails}`] : []),
       `Total pago: ${brl(result.total)} (${result.method === 'pix' ? 'Pix' : 'Cartão de crédito'})`,
-    ].join('\n')
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }))
-    a.download = `pedido-${result.number}.txt`
-    a.click()
-    URL.revokeObjectURL(a.href)
-  }
+    ])
+
+  const downloadClubCard = () =>
+    downloadText(`carteira-clube-planeta-${result.number}.txt`, [
+      'Clube Planeta — carteira digital de demonstração',
+      `Pedido #${result.number}`,
+      EVENT.title,
+      'Adesão ao Clube Planeta confirmada',
+      clubDetails,
+      'Arquivo de teste, sem validade para acesso a benefícios.',
+    ])
 
   const action = (icon, label, onClick, brand = false) => (
     <button type="button" onClick={onClick} className={`flex items-center gap-2 font-ui text-xs font-semibold ${brand ? 'text-brand' : 'text-ink'}`}>
@@ -148,6 +161,9 @@ export default function OrderSuccess({ result, onHome }) {
                 Adesão ao Clube Planeta confirmada
               </p>
               <p className="mt-3 font-ui text-sm leading-6 text-ink-2">{clubDetails}</p>
+              <div className="mt-4">
+                {action('download', 'Baixar carteira digital', downloadClubCard, true)}
+              </div>
             </Card>
           )}
 
