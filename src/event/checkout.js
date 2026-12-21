@@ -11,9 +11,10 @@ export const DELIVERY = [
   { id: 'bilheteria', name: 'Retirada na bilheteria', desc: 'Com documento oficial', price: 0, icon: 'box' },
 ]
 
+// Endereços fictícios usados na demonstração de entrega.
 export const SAVED_ADDRESSES = [
-  { id: 'a1', main: true, street: 'Rua Atlântida, 211', detail: 'Ipanema · Porto Alegre/RS · CEP 91760-150' },
-  { id: 'a2', street: 'Avenida Arlindo Pasqualini, 210', detail: 'Jardim Isabel · Porto Alegre/RS · CEP 91760-140 · Apto. 601' },
+  { id: 'a1', main: true, street: 'Rua Exemplo, 100', detail: 'Sala 101 · Bairro Modelo · Porto Alegre/RS · CEP 00000-000' },
+  { id: 'a2', street: 'Avenida Demonstração, 200', detail: 'Bloco B · Bairro Modelo · Porto Alegre/RS · CEP 00000-000' },
 ]
 
 /** Taxa de processamento da operadora: só no cartão (centavos); Pix não tem. */
