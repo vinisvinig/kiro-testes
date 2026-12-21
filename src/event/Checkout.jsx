@@ -57,6 +57,14 @@ function PaymentPage({ order, c, t, dispatch, orderDispatch, remaining, user, on
     setWarnDelivery(true)
     scrollToId('etapa-entrega')
   }
+  const goToPayment = () => {
+    if (!c.deliveryDone) {
+      lockedPayment()
+      return
+    }
+    document.getElementById('etapa-pagamento-t')?.focus({ preventScroll: true })
+    scrollToId('etapa-pagamento')
+  }
   useEffect(() => setWarnDelivery(false), [c.step, c.deliveryDone])
 
   const finish = (method) =>
@@ -151,6 +159,7 @@ function PaymentPage({ order, c, t, dispatch, orderDispatch, remaining, user, on
                 order={order}
                 orderDispatch={orderDispatch}
                 coupon={<Coupons c={c} t={t} order={order} dispatch={dispatch} embedded confirmRemoval />}
+                footer={<PrimaryButton className="w-full" onClick={goToPayment}>Ir para pagamento</PrimaryButton>}
               />
             </div>
           </div>
@@ -319,7 +328,7 @@ function StepShell({ id, state, icon, title, subtitle, summary, onEdit, declined
           <Ico name={icon} className="size-4" />
         </span>
         <div>
-          <h2 id={`etapa-${id}-t`} className="text-xl font-bold leading-tight text-ink md:text-2xl">
+          <h2 id={`etapa-${id}-t`} tabIndex={id === 'pagamento' ? -1 : undefined} className="text-xl font-bold leading-tight text-ink md:text-2xl">
             {title}
           </h2>
           {subtitle && <p className="mt-1 font-ui text-xs text-ink-2">{subtitle}</p>}
@@ -1248,7 +1257,7 @@ function SummaryRows({ t, order, className = '' }) {
  * Celular/tablet: evento, ingressos e resumo num card só (Figma 10195:63007 "Seus ingressos"):
  * reserva no topo, espetáculo, ingressos em caixas claras, valores, divisor e total.
  */
-function MobileOrderCard({ t, order, orderDispatch, remaining = null, id = `${SUMMARY_ID}-m`, coupon = null }) {
+function MobileOrderCard({ t, order, orderDispatch, remaining = null, id = `${SUMMARY_ID}-m`, coupon = null, footer = null }) {
   return (
     <Card as="div" id={id} className="flex scroll-mt-24 flex-col gap-4 lg:!p-4">
       {/* Desktop: tempo da reserva dentro do card, no topo; no celular ele fica fora, no topo da página */}
@@ -1280,6 +1289,7 @@ function MobileOrderCard({ t, order, orderDispatch, remaining = null, id = `${SU
           <p className="mt-1 font-ui text-xs text-ink-2">{t.method === 'pix' ? 'À vista, no Pix' : `À vista, ou até 3x de ${brl(t.maxInstallment)} no cartão`}</p>
         )}
       </div>
+      {footer}
     </Card>
   )
 }
