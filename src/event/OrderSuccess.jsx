@@ -153,17 +153,24 @@ export default function OrderSuccess({ result, onHome }) {
           )}
 
           {clubDetails && (
-            <Card className="!bg-brand-0">
+            <Card className="!bg-[#fff7fb]">
               <p className="flex items-center gap-3 text-base font-bold text-ink">
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-white text-brand">
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-0 text-brand-700">
                   <Ico name="tag" className="size-4" />
                 </span>
                 Adesão ao Clube Planeta confirmada
               </p>
-              <p className="mt-3 font-ui text-sm leading-6 text-ink-2">{clubDetails}</p>
-              <div className="mt-4">
-                {action('download', 'Baixar carteira digital', downloadClubCard, true)}
-              </div>
+              <p className="mt-3 font-ui text-sm leading-6 text-ink">{clubDetails}</p>
+              <button
+                type="button"
+                onClick={downloadClubCard}
+                className="mt-4 flex items-center gap-2 rounded-full text-left font-ui text-xs font-semibold text-brand-700 hover:underline"
+              >
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-full border border-brand-700 bg-brand-0">
+                  <Ico name="download" className="size-4" />
+                </span>
+                Baixar carteira digital
+              </button>
             </Card>
           )}
 
