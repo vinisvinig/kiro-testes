@@ -704,18 +704,65 @@ function ClubStep({ c, t, dispatch, warn }) {
   )
 }
 
+function formatHolderPhone(value = '') {
+  const digits = onlyDigits(value)
+  const international = value.trimStart().startsWith('+')
+  const brazilCode = digits.startsWith('55') && (international || digits.length === 12 || digits.length === 13)
+  if ((international && !brazilCode) || digits.length > (brazilCode ? 13 : 11)) {
+    return `${international ? '+' : ''}${digits}`
+  }
+
+  const local = brazilCode ? digits.slice(2) : digits
+  const prefix = brazilCode ? '+55' : ''
+  if (!local) return prefix
+
+  const area = local.slice(0, 2)
+  const number = local.slice(2)
+  const split = number.length === 9 ? 5 : 4
+  const subscriber = number.length > split ? `${number.slice(0, split)}-${number.slice(split)}` : number
+  const formatted = subscriber ? `(${area}) ${subscriber}` : `(${area}`
+  return prefix ? `${prefix} ${formatted}` : formatted
+}
+
+function formatHolderInput(input, format) {
+  const { value, selectionStart } = input
+  const formatted = format(value)
+  if (formatted === value) return
+
+  const digitsBeforeCaret = onlyDigits(value.slice(0, selectionStart)).length
+  let caret = 0
+  let digits = 0
+  while (caret < formatted.length && digits < digitsBeforeCaret) {
+    if (/\d/.test(formatted[caret])) digits += 1
+    caret += 1
+  }
+  input.value = formatted
+  if (selectionStart === value.length) caret = formatted.length
+  input.setSelectionRange(caret, caret)
+}
+
 function ClubTicket({ label, detail, selected, holder, onSelect, onSave }) {
   const [editing, setEditing] = useState(false)
   const fields = [
-    { key: 'name', label: 'Nome completo', type: 'text', pattern: '.*[^\\s].*' },
-    { key: 'email', label: 'E-mail', type: 'email' },
-    { key: 'phone', label: 'Telefone', type: 'tel', pattern: '[+]?[0-9]{10,13}', title: 'Informe o telefone com DDD, sem espaços.' },
-    { key: 'cpf', label: 'CPF', type: 'text', inputMode: 'numeric', pattern: '[0-9]{3}[.][0-9]{3}[.][0-9]{3}-[0-9]{2}' },
+    { key: 'name', label: 'Nome completo', type: 'text', placeholder: 'Digite o nome completo', pattern: '.*[^\\s].*' },
+    { key: 'email', label: 'E-mail', type: 'email', placeholder: 'nome@exemplo.com' },
+    {
+      key: 'phone',
+      label: 'Telefone',
+      type: 'tel',
+      placeholder: '(00) 00000-0000',
+      format: formatHolderPhone,
+      pattern: String.raw`(?:(?:\+55 )?\([0-9]{2}\) [0-9]{4,5}-[0-9]{4}|\+?[0-9]{10,13})`,
+      title: 'Informe o telefone com DDD.',
+    },
+    { key: 'cpf', label: 'CPF', type: 'text', inputMode: 'numeric', placeholder: '000.000.000-00', format: maskCpf, pattern: '[0-9]{3}[.][0-9]{3}[.][0-9]{3}-[0-9]{2}' },
   ]
   const save = (event) => {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
-    onSave(Object.fromEntries(fields.map(({ key }) => [key, data.get(key).trim()])))
+    const saved = Object.fromEntries(fields.map(({ key }) => [key, data.get(key).trim()]))
+    saved.phone = saved.phone.replace(/[^+0-9]/g, '')
+    onSave(saved)
     setEditing(false)
   }
   return (
@@ -738,16 +785,16 @@ function ClubTicket({ label, detail, selected, holder, onSelect, onSave }) {
       )}
       {selected && (!holder || editing) && (
         <form onSubmit={save} autoComplete="off" className="mt-3 grid gap-3 sm:grid-cols-2">
-          {fields.map(({ key, label: fieldLabel, ...props }) => (
+          {fields.map(({ key, label: fieldLabel, format, ...props }) => (
             <label key={key} className="flex min-w-0 flex-col gap-1 font-ui text-xs font-semibold">
               {fieldLabel}
               <input
                 {...props}
                 name={key}
                 required
-                defaultValue={holder?.[key]}
-                onChange={key === 'cpf' ? (event) => { event.target.value = maskCpf(event.target.value) } : undefined}
-                className="w-full min-w-0 rounded-lg border border-line bg-white px-3 py-2 font-ui text-sm font-normal text-ink"
+                defaultValue={format ? format(holder?.[key]) : holder?.[key]}
+                onChange={format ? (event) => formatHolderInput(event.currentTarget, format) : undefined}
+                className="w-full min-w-0 rounded-lg border border-line bg-white px-3 py-2 font-ui text-sm font-normal text-ink placeholder:text-ink-3"
               />
             </label>
           ))}
