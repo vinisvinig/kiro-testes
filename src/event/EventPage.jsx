@@ -767,7 +767,7 @@ function BuyCard({ onBuy, onFees }) {
       <div className="mt-6 border-t border-line pt-6">
         <p className="text-sm leading-5 text-ink-2">Ingressos a partir de</p>
         <p className="text-2xl font-bold text-ink">{brl(from)}</p>
-        <p className="text-sm leading-5 text-ink-3">+ taxa de serviço a partir de {brl(fee)}</p>
+        <p className="text-sm leading-5 text-ink-3">+ taxa de serviço {brl(fee)}</p>
         {/* Pedido de 10/12: a parcela ganha destaque (com juros vende melhor) */}
         <p className="mt-4 inline-flex rounded-lg bg-brand-0 px-3 py-1.5 text-lg font-bold leading-6 text-brand">ou 3x de {brl((total * 1.03) / 3)}</p>
         <p className="mt-1.5 text-xs leading-4 text-ink-3">
@@ -778,14 +778,14 @@ function BuyCard({ onBuy, onFees }) {
         </button>
       </div>
       <button ref={btnRef} type="button" onClick={onBuy} className="mt-5 w-full rounded-full bg-brand py-[14px] font-ui text-[15px] font-semibold text-white hover:brightness-110">
-        Comprar
+        Escolher ingressos
       </button>
-      {/* Celular/tablet: quando o Comprar sai da tela (rolando para baixo), aparece a barra fixa no rodapé */}
+      {/* Celular/tablet: quando o botão de escolher ingressos sai da tela (rolando para baixo), aparece a barra fixa no rodapé */}
       {floating && (
         // Só o botão, na largura toda, sobre uma faixa branca
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] lg:hidden">
           <button type="button" onClick={onBuy} className="w-full rounded-full bg-brand py-[14px] font-ui text-[15px] font-semibold text-white hover:brightness-110">
-            Comprar
+            Escolher ingressos
           </button>
         </div>
       )}
