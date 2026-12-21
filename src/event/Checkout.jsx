@@ -1561,8 +1561,8 @@ const DeclinedIcon = ({ className = 'size-16', icon = 'size-9' }) => (
   </span>
 )
 
-const ContactLink = () => (
-  <a href={CONTACT_URL} target="_blank" rel="noreferrer" className="text-brand underline underline-offset-2 hover:text-brand-700">
+const ContactLink = ({ className = 'text-brand hover:text-brand-700' }) => (
+  <a href={CONTACT_URL} target="_blank" rel="noreferrer" className={`underline underline-offset-2 ${className}`}>
     Fale Conosco.
   </a>
 )
@@ -1694,15 +1694,15 @@ function DeclinedScreen({ number, onChange }) {
             </div>
           </Card>
 
-          <section className="rounded-2xl border border-brand/40 bg-[#fff8fb] p-6">
+          <section className="rounded-2xl border border-red-200 bg-red-50 p-6">
             <p className="flex items-center gap-3 text-base font-bold text-ink">
-              <span className="flex size-8 items-center justify-center rounded-full bg-[#fde2ec] text-brand">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-700">
                 <Ico name="headset" className="size-4" />
               </span>
               Precisa de ajuda?
             </p>
             <p className="mt-4 font-ui text-sm text-ink-2">
-              Entre em contato com nosso time através do <ContactLink />
+              Entre em contato com nosso time através do <ContactLink className="text-red-700 hover:text-red-800" />
             </p>
           </section>
         </div>
