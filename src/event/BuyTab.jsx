@@ -28,7 +28,8 @@ import {
   occupiedFor,
 } from './eventData.js'
 import { deriveOrder, keyOf, roomIn, takenElsewhere, usedHolders } from './order.js'
-import { Badge, Card, CardTitle, Collapse, CourtesyHint, Dialog, Eyebrow, Ico, InfoBanner, MapDialog, Note, RemoveButton, Stepper, VenueMap, brl } from './parts.jsx'
+import { Badge, Card, CardTitle, Collapse, CourtesyHint, Ico, InfoBanner, MapDialog, Note, RemoveButton, Stepper, VenueMap, brl } from './parts.jsx'
+import { SectorInfoButton, SectorInfoDialog } from './SectorInfo.jsx'
 import { OrderSummary, MobileBuyBar } from './OrderSummary.jsx'
 import { useDragScroll } from '../components/home/ui.jsx'
 
@@ -455,58 +456,6 @@ function Sectors({ order, dispatch, session, onMap, progress = null }) {
 }
 
 /** Detalhes do setor: o que tem e o que cobre (abre pelo ícone de informação). */
-function SectorInfoButton({ sector, onInfo }) {
-  if (!onInfo) return null
-  return (
-    <button
-      type="button"
-      onClick={onInfo}
-      aria-haspopup="dialog"
-      aria-label={`Informações sobre o setor ${sector.name}`}
-      className="pointer-events-auto relative z-10 -my-1 ml-1 inline-flex size-7 shrink-0 items-center justify-center rounded-full align-middle text-ink-3 hover:bg-body-3 hover:text-ink"
-    >
-      <Ico name="info" className="size-[18px]" />
-    </button>
-  )
-}
-
-function SectorInfoDialog({ sector, onClose }) {
-  return (
-    <Dialog open={!!sector} onClose={onClose} labelledBy="setor-info-titulo">
-      {sector && (
-        <>
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <Eyebrow>Sobre o setor</Eyebrow>
-              <h2 id="setor-info-titulo" className="mt-2 text-2xl font-bold leading-tight text-ink">{sector.name}</h2>
-            </div>
-            <button type="button" onClick={onClose} aria-label="Fechar" className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink hover:bg-body-2">
-              <Ico name="close" className="size-6" />
-            </button>
-          </div>
-          <ul className="mt-5 flex flex-col gap-3">
-            {sector.info.map((t) => (
-              <li key={t} className="flex items-start gap-3 font-ui text-sm leading-5 text-ink-2">
-                <Ico name="checkRound" className="mt-0.5 size-4 text-brand" />
-                {t}
-              </li>
-            ))}
-            {sector.restriction && (
-              <li className="flex items-start gap-3 font-ui text-sm leading-5 text-ink-2">
-                <Ico name="closeRound" className="mt-0.5 size-4 text-danger" />
-                {sector.restriction}
-              </li>
-            )}
-          </ul>
-          <button type="button" onClick={onClose} className="mt-6 w-full rounded-full bg-brand py-3 font-ui text-[15px] font-semibold text-white hover:brightness-110">
-            Entendi
-          </button>
-        </>
-      )}
-    </Dialog>
-  )
-}
-
 /**
  * Linha do setor. O botão que abre e recolhe cobre a linha inteira; o ícone de informação fica por cima
  * dele (botão separado), porque um botão não pode ficar dentro de outro.

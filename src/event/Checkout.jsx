@@ -49,7 +49,6 @@ function PaymentPage({ order, c, t, dispatch, orderDispatch, remaining, user, on
   const [status, setStatus] = useState(null) // null | 'processing' | 'failed' | 'declined'
   const [declinedOrder, setDeclinedOrder] = useState(null) // nº do pedido recusado
   const [declinedScreen, setDeclinedScreen] = useState(false) // página "Pagamento recusado"
-  // Dados do cartão ficam aqui para o "Comprar" da barra do celular saber se está tudo preenchido.
   const [card, setCard] = useState({ number: '', name: '', expiry: '', cvv: '' })
   const [cardTouched, setCardTouched] = useState({})
   // Tocou no "Escolha como pagar" ainda bloqueado: a entrega ganha contorno amarelo (alerta) e o texto do pagamento também
@@ -58,37 +57,7 @@ function PaymentPage({ order, c, t, dispatch, orderDispatch, remaining, user, on
     setWarnDelivery(true)
     scrollToId('etapa-entrega')
   }
-  // Mesmo alerta amarelo para o pagamento: tocou em "Pagar" no Resumo sem escolher Pix/cartão (ou com o cartão incompleto)
-  const [warnPayment, setWarnPayment] = useState(false)
-  const cardValid = Object.keys(cardErrors(card)).length === 0
-  // Celular: "Confirmar" no pagamento leva até o Resumo (no fim da página), onde ficam os termos e o botão final
-  const [confirmed, setConfirmed] = useState(false)
-  useEffect(() => setConfirmed(false), [c.method, c.installments, card])
-  const confirm = (e) => {
-    if (c.method === 'cartao' && !cardValid) return setCardTouched({ number: true, name: true, expiry: true, cvv: true })
-    // A etapa só minimiza, sem rolar sozinha (pedido do teste: rolagem automática deixava as pessoas perdidas)
-    setConfirmed(true)
-  }
-  const ready = c.step === 'pagamento' && (c.method === 'pix' || (c.method === 'cartao' && cardValid))
   useEffect(() => setWarnDelivery(false), [c.step, c.deliveryDone])
-  useEffect(() => setWarnPayment(false), [c.method, cardValid])
-
-  /** "Pagar" no fim do Resumo (celular): se falta algo, sinaliza em amarelo a etapa pendente e rola até ela. */
-  const payFromSummary = () => {
-    if (!c.deliveryDone) return lockedPayment()
-    if (c.method === 'cartao') setCardTouched({ number: true, name: true, expiry: true, cvv: true })
-    setConfirmed(false)
-    setWarnPayment(true)
-    scrollToId('etapa-pagamento')
-  }
-  // Mensagem amarela abaixo do botão, enquanto a pendência sinalizada não for resolvida
-  const summaryWarn = warnDelivery
-    ? 'Selecione uma modalidade de entrega para continuar.'
-    : warnPayment
-      ? c.method === 'cartao'
-        ? 'Preencha os dados do cartão para continuar.'
-        : 'Selecione uma forma de pagamento para continuar.'
-      : null
 
   const finish = (method) =>
     onPaid({
@@ -173,41 +142,15 @@ function PaymentPage({ order, c, t, dispatch, orderDispatch, remaining, user, on
               card={{ value: card, set: setCard, touched: cardTouched, setTouched: setCardTouched }}
               onCard={() => pay('cartao', card)}
               onLocked={lockedPayment}
-              warn={warnDelivery || warnPayment}
-              onConfirm={confirm}
-              confirmed={confirmed}
-              onEdit={() => setConfirmed(false)}
+              warn={warnDelivery}
             />
-            {/* Celular/tablet: Resumo no fim da página, com o cupom dentro e, depois do "Confirmar", os termos e o botão final */}
+            {/* Resumo e cupom no fim da página no celular. */}
             <div className="lg:hidden">
               <MobileOrderCard
                 t={t}
                 order={order}
                 orderDispatch={orderDispatch}
                 coupon={<Coupons c={c} t={t} order={order} dispatch={dispatch} embedded confirmRemoval />}
-                footer={
-                  // Botão de pagar sempre no fim do Resumo. Pronto (entrega + Pix ou cartão válido): termos e ação final.
-                  // Faltando algo: o toque destaca em amarelo a etapa pendente (entrega ou pagamento), como no bloco bloqueado.
-                  ready ? (
-                    <div>
-                      <PurchaseTerms action={c.method === 'pix' ? 'Gerar Pix' : 'Finalizar compra'} />
-                      <PrimaryButton className="mt-4 w-full" onClick={() => (c.method === 'pix' ? genPix() : pay('cartao', card))}>
-                        {c.method === 'pix' ? 'Gerar Pix' : 'Finalizar compra'}
-                      </PrimaryButton>
-                    </div>
-                  ) : (
-                    <div>
-                      <PrimaryButton className="w-full" onClick={payFromSummary}>
-                        Pagar
-                      </PrimaryButton>
-                      {summaryWarn && (
-                        <p role="alert" className="mt-3 flex items-start gap-2 font-ui text-xs font-semibold leading-4 text-alert">
-                          <Ico name="error" className="size-4 shrink-0" /> {summaryWarn}
-                        </p>
-                      )}
-                    </div>
-                  )
-                }
               />
             </div>
           </div>
@@ -226,7 +169,6 @@ function PaymentPage({ order, c, t, dispatch, orderDispatch, remaining, user, on
         </div>
       </div>
 
-      {/* Barra fixa "Total à vista + Comprar" removida: a compra termina no Resumo, depois do Confirmar */}
       <ProcessingDialog open={status === 'processing'} />
       <FailedDialog open={status === 'failed'} onClose={() => setStatus(null)} />
       <DeclinedDialog open={status === 'declined'} onClose={() => setStatus(null)} onChange={changeMethod} onReasons={showReasons} />
@@ -743,6 +685,19 @@ function formatHolderInput(input, format) {
 
 function ClubTicket({ label, detail, selected, holder, onSelect, onSave }) {
   const [editing, setEditing] = useState(false)
+  const ticketRef = useRef(null)
+  const savedButtonRef = useRef(null)
+  const savedTop = useRef(null)
+
+  useLayoutEffect(() => {
+    if (!holder || editing || savedTop.current === null) return
+    const ticket = ticketRef.current
+    const top = savedTop.current
+    savedTop.current = null
+    savedButtonRef.current?.focus({ preventScroll: true })
+    const delta = ticket.getBoundingClientRect().top - Math.max(96, top)
+    if (Math.abs(delta) > 1) window.scrollBy({ top: delta, behavior: 'instant' })
+  }, [holder, editing])
   const fields = [
     { key: 'name', label: 'Nome completo', type: 'text', placeholder: 'Digite o nome completo', pattern: '.*[^\\s].*' },
     { key: 'email', label: 'E-mail', type: 'email', placeholder: 'nome@exemplo.com' },
@@ -762,11 +717,13 @@ function ClubTicket({ label, detail, selected, holder, onSelect, onSave }) {
     const data = new FormData(event.currentTarget)
     const saved = Object.fromEntries(fields.map(({ key }) => [key, data.get(key).trim()]))
     saved.phone = saved.phone.replace(/[^+0-9]/g, '')
+    savedTop.current = ticketRef.current.getBoundingClientRect().top
+    if (event.currentTarget.contains(document.activeElement)) document.activeElement.blur()
     onSave(saved)
     setEditing(false)
   }
   return (
-    <div className="rounded-xl border border-line bg-body p-3">
+    <div ref={ticketRef} className="rounded-xl border border-line bg-body p-3">
       <label className="flex cursor-pointer items-start gap-2">
         <input type="checkbox" checked={selected} onChange={(event) => {
           setEditing(false)
@@ -780,7 +737,7 @@ function ClubTicket({ label, detail, selected, holder, onSelect, onSave }) {
       {selected && holder && !editing && (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 font-ui text-xs">
           <span>Portador: {holder.name}</span>
-          <button type="button" onClick={() => setEditing(true)} className="font-semibold text-brand-700 underline">Editar dados</button>
+          <button ref={savedButtonRef} type="button" onClick={() => setEditing(true)} className="font-semibold text-brand-700 underline">Editar dados</button>
         </div>
       )}
       {selected && (!holder || editing) && (
@@ -794,7 +751,7 @@ function ClubTicket({ label, detail, selected, holder, onSelect, onSave }) {
                 required
                 defaultValue={format ? format(holder?.[key]) : holder?.[key]}
                 onChange={format ? (event) => formatHolderInput(event.currentTarget, format) : undefined}
-                className="w-full min-w-0 rounded-lg border border-line bg-white px-3 py-2 font-ui text-sm font-normal text-ink placeholder:text-ink-3"
+                className="w-full min-w-0 rounded-lg border border-line bg-white px-3 py-2 font-ui text-base font-normal text-ink placeholder:text-ink-3"
               />
             </label>
           ))}
@@ -1063,30 +1020,18 @@ function AddressForm({ onSave, onCancel }) {
 }
 
 /* ---------------- 05/06 · Pagamento ---------------- */
-/** Resumo da etapa minimizada: "Pix · R$ 224,83" ou "Cartão final 1111 · 3x de R$ 77,19 (com juros)". */
-const paymentSummary = (c, t, card) => {
-  if (c.method === 'pix') return `Pix · ${brl(t.payTotal)}`
-  if (c.method !== 'cartao') return ''
-  const last = onlyDigits(card?.number || '').slice(-4)
-  const parc = t.installments > 1 ? `${t.installments}x de ${brl(t.payTotal / t.installments)} (com juros)` : `1x de ${brl(t.payTotal)}`
-  return `Cartão${last ? ` final ${last}` : ''} · ${parc}`
-}
-function PaymentStep({ c, t, dispatch, onPix, onCard, card, alert, onLocked, warn, onConfirm, confirmed = false, onEdit }) {
+function PaymentStep({ c, t, dispatch, onPix, onCard, card, onLocked, warn }) {
   const open = c.step === 'pagamento'
   const [coinsInfo, setCoinsInfo] = useState(false)
   const coinsId = useId()
   return (
     <StepShell
       id="pagamento"
-      alert={alert}
       warn={warn}
       onLocked={onLocked}
-      // Celular: depois do "Confirmar" a etapa minimiza (igual à entrega) e mostra o resumo com "Editar"
-      state={open ? (confirmed ? 'done' : 'open') : 'locked'}
-      summary={paymentSummary(c, t, card?.value)}
-      onEdit={onEdit}
+      state={open ? 'open' : 'locked'}
       icon="card"
-      title={confirmed ? 'Pagamento' : 'Escolha como pagar'}
+      title="Escolha como pagar"
       lockedText="Disponível após escolher a entrega"
     >
       {/* Moedas: faixa discreta; Pix e cartão logo abaixo ganham mais destaque (Figma 9807:159890) */}
@@ -1167,24 +1112,18 @@ function PaymentStep({ c, t, dispatch, onPix, onCard, card, alert, onLocked, war
             Ao gerar o Pix, você terá <strong className="text-ink">10 minutos</strong> para pagar <strong className="text-ink">{brl(t.total)}</strong> pelo app do seu banco. A
             confirmação costuma ser imediata.
           </div>
-          {/* Desktop: termos e Gerar Pix aqui. Celular: Confirmar leva até o Resumo, onde ficam os termos e o botão */}
-          <div className="hidden lg:block">
-            <PurchaseTerms action="Gerar Pix" />
-            <div className="mt-5 flex justify-end">
-              <PrimaryButton onClick={onPix}>Gerar Pix</PrimaryButton>
-            </div>
+          <PurchaseTerms action="Gerar Pix" />
+          <div className="mt-5 flex justify-end">
+            <PrimaryButton className="max-lg:w-full" onClick={onPix}>Gerar Pix</PrimaryButton>
           </div>
-          <PrimaryButton className="mt-5 w-full lg:hidden" onClick={onConfirm}>
-            Confirmar
-          </PrimaryButton>
         </div>
       )}
-      {c.method === 'cartao' && <CardForm c={c} t={t} dispatch={dispatch} card={card} onSubmit={onCard} onConfirm={onConfirm} />}
+      {c.method === 'cartao' && <CardForm c={c} t={t} dispatch={dispatch} card={card} onSubmit={onCard} />}
     </StepShell>
   )
 }
 
-function CardForm({ c, t, dispatch, card: cs, onSubmit, onConfirm }) {
+function CardForm({ c, t, dispatch, card: cs, onSubmit }) {
   const id = useId()
   const { value: card, set: setCard, touched, setTouched } = cs
   const errors = cardErrors(card)
@@ -1261,18 +1200,14 @@ function CardForm({ c, t, dispatch, card: cs, onSubmit, onConfirm }) {
       <p className="col-span-2 font-ui text-xs text-ink-3">
         {valid ? `Total no cartão: ${brl(t.payTotal)}.` : 'Preencha os dados do cartão para finalizar a compra.'}
       </p>
-      {/* Desktop: termos e Finalizar compra aqui. Celular: Confirmar leva até o Resumo, onde ficam os termos e o botão */}
-      <div className="col-span-2 hidden lg:block">
+      <div className="col-span-2">
         <PurchaseTerms action="Finalizar compra" />
       </div>
-      <div className="col-span-2 hidden justify-end lg:flex">
-        <PrimaryButton type="submit" disabled={!valid}>
+      <div className="col-span-2 flex justify-end">
+        <PrimaryButton className="max-lg:w-full" type="submit" disabled={!valid}>
           Finalizar compra
         </PrimaryButton>
       </div>
-      <PrimaryButton className="col-span-2 w-full lg:hidden" onClick={onConfirm}>
-        Confirmar
-      </PrimaryButton>
     </form>
   )
 }
@@ -1313,7 +1248,7 @@ function SummaryRows({ t, order, className = '' }) {
  * Celular/tablet: evento, ingressos e resumo num card só (Figma 10195:63007 "Seus ingressos"):
  * reserva no topo, espetáculo, ingressos em caixas claras, valores, divisor e total.
  */
-function MobileOrderCard({ t, order, orderDispatch, remaining = null, id = `${SUMMARY_ID}-m`, coupon = null, footer = null }) {
+function MobileOrderCard({ t, order, orderDispatch, remaining = null, id = `${SUMMARY_ID}-m`, coupon = null }) {
   return (
     <Card as="div" id={id} className="flex scroll-mt-24 flex-col gap-4 lg:!p-4">
       {/* Desktop: tempo da reserva dentro do card, no topo; no celular ele fica fora, no topo da página */}
@@ -1345,7 +1280,6 @@ function MobileOrderCard({ t, order, orderDispatch, remaining = null, id = `${SU
           <p className="mt-1 font-ui text-xs text-ink-2">{t.method === 'pix' ? 'À vista, no Pix' : `À vista, ou até 3x de ${brl(t.maxInstallment)} no cartão`}</p>
         )}
       </div>
-      {footer}
     </Card>
   )
 }

@@ -257,13 +257,8 @@ export const EVENT = {
     ['Banco extra', 'Assento adicional. Confira posição e regras de venda.'],
     ['Cadeirante e acompanhante', 'Espaços e lugares identificados no mapa de acessibilidade.'],
   ],
-  /** "Compare os setores" (Figma 10145:90808): setor do protótipo e a característica; os 3 primeiros aparecem. */
-  sectorCompare: [
-    ['pista-premium', 'Em pé · próximo ao palco'],
-    ['cadeira-coberta', 'Assento marcado · área coberta'],
-    ['area-exclusiva', 'Em pé · lugar livre'],
-    ['area-vip', 'Em pé · área reservada'],
-  ],
+  /** Ordem dos setores na tabela de preços. A descrição vem de SECTORS. */
+  sectorCompare: ['pista-premium', 'cadeira-coberta', 'area-exclusiva', 'area-vip'],
   /** Blocos de texto da página do evento (Figma 10145:90808 e 10145:90822): [título, linhas do texto] */
   salesPoints: [
     ['Compra on-line · Uhuu.com', ['Compre pelo site oficial. A taxa de serviço e o total da compra são apresentados antes do pagamento. Confira os valores antes de concluir seu pedido.']],

@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom'
 import { Lightbox } from '../local/Gallery.jsx'
 import { navigate } from '../router.jsx'
 import BuyTab from './BuyTab.jsx'
+import { SectorInfoButton, SectorInfoDialog } from './SectorInfo.jsx'
 import { EVENT, RESERVE_SECONDS, SECTORS, SERVICE_FEE, SESSIONS, minFare, setActiveEvent } from './eventData.js'
 import { deriveOrder, initialOrder, orderReducer } from './order.js'
 import { checkoutReducer, clubTicketsFor, initialCheckout } from './checkout.js'
@@ -512,12 +513,13 @@ function SectorsGuide() {
 /** "Preços e tipos de ingresso" (Figma 10145:90808): Ingresso x Combo e o menor valor de cada setor. */
 function PricesCard() {
   const [more, setMore] = useState(false)
+  const [sectorInfo, setSectorInfo] = useState(null)
   const rows = EVENT.sectorCompare
-    .map(([id, trait]) => {
+    .map((id) => {
       const s = SECTORS.find((x) => x.id === id && !x.soldOut)
       if (!s) return null
       const price = minFare(s)
-      return { id, name: s.name, trait, price, fee: price * SERVICE_FEE }
+      return { sector: s, price, fee: price * SERVICE_FEE }
     })
     .filter(Boolean)
   const shown = more ? rows : rows.slice(0, 3)
@@ -547,13 +549,13 @@ function PricesCard() {
         </div>
         {shown.map((r, i) => (
           <div
-            key={r.id}
+            key={r.sector.id}
             role="row"
             className={`grid gap-3 border-line p-4 sm:grid-cols-[minmax(0,300fr)_minmax(0,332fr)] sm:gap-4 sm:border-t ${i ? 'border-t' : ''} ${i % 2 ? 'bg-body' : 'bg-white'}`}
           >
-            <div role="cell" className="flex flex-col gap-2">
-              <p className="text-base font-semibold leading-6 text-ink">{r.name}</p>
-              <p className="text-sm leading-5 text-ink-2">{r.trait}</p>
+            <div role="cell" className="flex items-start">
+              <p className="text-base font-semibold leading-6 text-ink">{r.sector.name}</p>
+              <SectorInfoButton sector={r.sector} onInfo={r.sector.info?.length ? () => setSectorInfo(r.sector) : undefined} />
             </div>
             <div role="cell" className="flex flex-col gap-1">
               <p className="text-xs leading-4 text-ink-2">A partir de</p>
@@ -566,6 +568,7 @@ function PricesCard() {
           </div>
         ))}
       </div>
+      <SectorInfoDialog sector={sectorInfo} onClose={() => setSectorInfo(null)} />
       <p className="mt-4 text-xs leading-4 text-ink-2">
         Valores sujeitos à disponibilidade. Setores e tipos de ingresso podem esgotar até a seleção.
       </p>
