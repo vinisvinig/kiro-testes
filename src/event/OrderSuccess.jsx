@@ -187,7 +187,7 @@ export default function OrderSuccess({ result, onHome }) {
             </h2>
             <div className="-mx-1 mt-4 flex snap-x gap-4 overflow-x-auto px-1 pb-2">
               {SUGGESTED.map((ev) => (
-                <div key={ev.id} className="flex shrink-0 snap-start"><EventCard {...ev} /></div>
+                <div key={ev.id} className="flex shrink-0 snap-start"><EventCard {...ev} tags={[]} /></div>
               ))}
             </div>
           </section>
