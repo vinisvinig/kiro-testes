@@ -407,7 +407,7 @@ function SectionNav() {
 
 /**
  * Trilho de botões das seções. Quando há botões escondidos para o lado, mostra um degradê com seta na borda
- * (dica de arrastar), em qualquer largura de tela; o botão ativo é trazido para a vista.
+ * clicável, em qualquer largura de tela; o botão ativo é trazido para a vista.
  */
 function SectionRail({ active, onGo }) {
   const rail = useRef(null)
@@ -430,12 +430,23 @@ function SectionRail({ active, onGo }) {
   }, [active])
   const fade = (side) => (
     <span
-      aria-hidden
       className={`pointer-events-none absolute inset-y-0 flex w-12 items-center ${side === 'right' ? 'right-0 justify-end bg-gradient-to-l' : 'left-0 justify-start bg-gradient-to-r'} from-body-2 via-body-2/80 to-transparent`}
     >
-      <svg viewBox="0 0 24 24" className={`size-5 fill-ink-2 ${side === 'left' ? 'rotate-180' : ''}`}>
-        <path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z" />
-      </svg>
+      <button
+        type="button"
+        aria-label={side === 'right' ? 'Mostrar próximas seções' : 'Mostrar seções anteriores'}
+        className={`pointer-events-auto flex h-full w-8 items-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand ${side === 'right' ? 'justify-end' : 'justify-start'}`}
+        onClick={() => {
+          const r = rail.current
+          if (!r) return
+          const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+          r.scrollBy({ left: (side === 'right' ? 1 : -1) * Math.max(1, r.clientWidth - 48), behavior })
+        }}
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24" className={`size-5 fill-ink-2 ${side === 'left' ? 'rotate-180' : ''}`}>
+          <path d="M8.59 16.59 13.17 12 8.59 7.41 10 6l6 6-6 6z" />
+        </svg>
+      </button>
     </span>
   )
   return (
