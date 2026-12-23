@@ -525,7 +525,7 @@ function InsuranceStep({ c, t, dispatch, warn }) {
         name="seguro"
         label="Seguro do ingresso"
         yes="Sim, quero proteger meus ingressos"
-        no="Não, seguir sem proteção"
+        no="Não, prefiro continuar sem seguro"
         price={`+ ${brl(t.insuranceValue)} no pedido`}
         value={c.insurance}
         onChange={(value) => dispatch({ type: 'insurance', value })}
