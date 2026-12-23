@@ -1,5 +1,5 @@
 // Resumo do pedido (coluna direita, Figma 9401:52957) e barra fixa de compra no celular.
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useModalBehavior } from '../components/home/ui.jsx'
 import { comboDetail, sessionTitle } from './eventData.js'
 import { deriveCheckout } from './checkout.js'
@@ -345,44 +345,100 @@ export function MobileBuyBar({ order, derived: d, dispatch, onFees, onBuy, check
 export function MobileSummaryBar({ open, setOpen, count, total, action, children, caption = 'total à vista' }) {
   const panelId = useId()
   const panel = useRef(null)
+  const toggle = useRef(null)
+  const restoreFocus = useRef(false)
+  const drag = useRef(null)
+  const dragged = useRef(false)
+  const [dragOffset, setDragOffset] = useState(null)
   // A barra cresce e encolhe como uma gaveta (antes trocava de tamanho de uma vez)
   const sheet = useHeightTween(open)
-  useModalBehavior(open, () => setOpen(false))
+  const close = useCallback(() => setOpen(false), [setOpen])
+  useModalBehavior(open, close)
   useEffect(() => {
-    if (open) panel.current?.focus()
+    if (open) {
+      restoreFocus.current = true
+      panel.current?.focus({ preventScroll: true })
+    } else if (restoreFocus.current) {
+      restoreFocus.current = false
+      toggle.current?.focus({ preventScroll: true })
+    }
   }, [open])
+
+  const startDrag = (e) => {
+    if (!e.isPrimary || e.button !== 0) return
+    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY }
+    dragged.current = false
+    setDragOffset(0)
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+
+  const moveDrag = (e) => {
+    const start = drag.current
+    if (start?.id !== e.pointerId) return
+    const dx = Math.abs(e.clientX - start.x)
+    const dy = e.clientY - start.y
+    if (Math.max(dx, Math.abs(dy)) > 10) dragged.current = true
+    setDragOffset(dy > dx ? Math.min(dy, 96) : 0)
+  }
+
+  const endDrag = (e) => {
+    const start = drag.current
+    if (start?.id !== e.pointerId) return
+    drag.current = null
+    setDragOffset(null)
+    const dx = Math.abs(e.clientX - start.x)
+    const dy = e.clientY - start.y
+    if (e.type === 'pointerup' && dy >= 56 && dy > dx) close()
+  }
 
   return (
     <div className="lg:hidden">
       {/* Fundo escuro com transição de opacidade */}
       <div
         className={`fixed inset-0 z-40 bg-black/50 transition-opacity duration-300 motion-reduce:transition-none ${open ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
-        onClick={() => setOpen(false)}
+        onClick={close}
         aria-hidden
       />
-      <div ref={sheet} className="fixed inset-x-0 bottom-0 z-40 flex max-h-[85dvh] flex-col border-t border-line bg-white shadow-[0_-4px_16px_rgba(0,0,0,0.08)]">
+      <div
+        ref={sheet}
+        className={`fixed inset-x-0 bottom-0 z-40 flex max-h-[85dvh] flex-col border-t border-line bg-white shadow-[0_-4px_16px_rgba(0,0,0,0.08)] ${dragOffset === null ? 'transition-transform duration-150 motion-reduce:transition-none' : ''}`}
+        style={open && dragOffset ? { transform: `translateY(${dragOffset}px)` } : undefined}
+      >
         {open ? (
-          <div ref={panel} id={panelId} role="region" aria-label="Resumo do pedido" tabIndex={-1} className="flex min-h-0 flex-col gap-6 overflow-y-auto px-4 pb-6 pt-4 outline-none">
+          <div ref={panel} id={panelId} role="region" aria-label="Resumo do pedido" tabIndex={-1} className="flex min-h-0 flex-col outline-none">
             <button
               type="button"
-              onClick={() => setOpen(false)}
+              onClick={(e) => {
+                if (!e.detail || !dragged.current) close()
+              }}
+              onPointerDown={startDrag}
+              onPointerMove={moveDrag}
+              onPointerUp={endDrag}
+              onPointerCancel={endDrag}
+              onLostPointerCapture={endDrag}
               aria-expanded
               aria-controls={panelId}
               aria-label="Recolher resumo do pedido"
-              className="-m-1 flex items-center gap-6 rounded-lg p-1 text-left"
+              className="flex shrink-0 touch-none select-none flex-col gap-2 px-4 pb-4 pt-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
             >
-              <ToggleIcon open />
-              <span className="flex flex-col gap-1">
-                <Eyebrow>Resumo do pedido</Eyebrow>
-                <span className="text-2xl font-semibold leading-none text-black">Ingressos</span>
+              <span aria-hidden="true" className="h-[5px] w-10 rounded-full bg-line self-center" />
+              <span className="flex items-center gap-6">
+                <ToggleIcon open />
+                <span className="flex flex-col gap-1">
+                  <Eyebrow>Resumo do pedido</Eyebrow>
+                  <span className="text-2xl font-semibold leading-none text-black">Ingressos</span>
+                </span>
               </span>
             </button>
-            {children}
+            <div className="flex min-h-0 flex-col gap-6 overflow-y-auto overscroll-contain px-4 pb-6">
+              {children}
+            </div>
           </div>
         ) : (
           <>
             <div className="flex items-center gap-3 p-4 min-[375px]:gap-6">
               <button
+                ref={toggle}
                 type="button"
                 onClick={() => setOpen(true)}
                 aria-expanded={false}

@@ -51,19 +51,14 @@ function PaymentPage({ order, c, t, dispatch, orderDispatch, remaining, user, on
   const [declinedScreen, setDeclinedScreen] = useState(false) // página "Pagamento recusado"
   const [card, setCard] = useState({ number: '', name: '', expiry: '', cvv: '' })
   const [cardTouched, setCardTouched] = useState({})
+  const cardFormId = useId()
+  const cardFieldErrors = cardErrors(card)
+  const cardValid = Object.keys(cardFieldErrors).length === 0
   // Tocou no "Escolha como pagar" ainda bloqueado: a entrega ganha contorno amarelo (alerta) e o texto do pagamento também
   const [warnDelivery, setWarnDelivery] = useState(false)
   const lockedPayment = () => {
     setWarnDelivery(true)
     scrollToId('etapa-entrega')
-  }
-  const goToPayment = () => {
-    if (!c.deliveryDone) {
-      lockedPayment()
-      return
-    }
-    document.getElementById('etapa-pagamento-t')?.focus({ preventScroll: true })
-    scrollToId('etapa-pagamento')
   }
   useEffect(() => setWarnDelivery(false), [c.step, c.deliveryDone])
 
@@ -81,6 +76,7 @@ function PaymentPage({ order, c, t, dispatch, orderDispatch, remaining, user, on
     })
 
   const pay = (method, card) => {
+    if (status === 'processing') return
     setStatus('processing')
     setTimeout(() => {
       // Teste com usuários: o cartão 7777 7777 7777 7777 simula pagamento recusado (qualquer validade, CVV e nome).
@@ -130,6 +126,22 @@ function PaymentPage({ order, c, t, dispatch, orderDispatch, remaining, user, on
     )
   }
 
+  const action = c.step === 'pagamento' && c.deliveryDone
+    ? { pix: 'Gerar Pix', cartao: 'Finalizar compra' }[c.method]
+    : null
+  const paymentFooter = action && (
+    <div className="flex flex-col gap-4">
+      <PurchaseTerms action={action} />
+      {c.method === 'pix' ? (
+        <PrimaryButton className="w-full" onClick={genPix}>{action}</PrimaryButton>
+      ) : (
+        <PrimaryButton className="w-full" type="submit" form={cardFormId} disabled={!cardValid || status === 'processing'}>
+          {action}
+        </PrimaryButton>
+      )}
+    </div>
+  )
+
   return (
     <div className="page-x pb-12 pt-6 md:pt-8 lg:pb-16">
       <div className="evento-box">
@@ -138,41 +150,28 @@ function PaymentPage({ order, c, t, dispatch, orderDispatch, remaining, user, on
 
         <div className="mt-4 evento-grid">
           <div className="flex min-w-0 flex-col gap-6">
-            {/* Desktop: evento, ingressos e resumo ficam mesclados num card só na coluna da direita (Figma 10635:226072) */}
-            {/* Celular/tablet: o tempo da reserva fica no topo, fora do card do pedido (que desceu para antes do pagamento) */}
+            {/* No celular, a reserva fica acima da entrega e o resumo vem depois do pagamento. */}
             <ReserveTimer remaining={remaining} className="lg:hidden" />
             <DeliveryStep c={c} dispatch={dispatch} warn={warnDelivery} />
             <PaymentStep
               c={c}
               t={t}
               dispatch={dispatch}
-              onPix={genPix}
-              card={{ value: card, set: setCard, touched: cardTouched, setTouched: setCardTouched }}
+              card={{ id: cardFormId, value: card, set: setCard, touched: cardTouched, setTouched: setCardTouched, errors: cardFieldErrors, valid: cardValid }}
               onCard={() => pay('cartao', card)}
               onLocked={lockedPayment}
               warn={warnDelivery}
             />
-            {/* Resumo e cupom no fim da página no celular. */}
-            <div className="lg:hidden">
-              <MobileOrderCard
-                t={t}
-                order={order}
-                orderDispatch={orderDispatch}
-                coupon={<Coupons c={c} t={t} order={order} dispatch={dispatch} embedded confirmRemoval />}
-                footer={<PrimaryButton className="w-full" onClick={goToPayment}>Ir para pagamento</PrimaryButton>}
-              />
-            </div>
           </div>
 
-          {/* No desktop, o resumo fica no início da coluna e rola junto com a página. */}
-          <aside className="hidden min-w-0 self-start lg:block">
-            <MobileOrderCard
-              id={SUMMARY_ID}
+          <aside className="min-w-0 self-start">
+            <PaymentOrderCard
               t={t}
               order={order}
               remaining={remaining}
               orderDispatch={orderDispatch}
               coupon={<Coupons c={c} t={t} order={order} dispatch={dispatch} embedded confirmRemoval />}
+              footer={paymentFooter}
             />
           </aside>
         </div>
@@ -367,7 +366,7 @@ const TermLink = ({ href, children }) => (
 
 /** Aceite dos termos da compra, acima do botão final (Figma 9569:41706). */
 const PurchaseTerms = ({ action }) => (
-  <p className="mt-4 rounded-lg border border-line bg-white px-3 py-2.5 text-base leading-6 text-ink">
+  <p className="rounded-lg border border-line bg-white px-3 py-2.5 text-base leading-6 text-ink">
     Ao clicar em “{action}”, você concorda com os <TermLink href={UHUU_TERMS}>Termos de Uso</TermLink> e a{' '}
     <TermLink href={UHUU_CANCEL}>Política de Cancelamento</TermLink>.
     <span className="mt-1 block">
@@ -1029,7 +1028,7 @@ function AddressForm({ onSave, onCancel }) {
 }
 
 /* ---------------- 05/06 · Pagamento ---------------- */
-function PaymentStep({ c, t, dispatch, onPix, onCard, card, onLocked, warn }) {
+function PaymentStep({ c, t, dispatch, onCard, card, onLocked, warn }) {
   const open = c.step === 'pagamento'
   const [coinsInfo, setCoinsInfo] = useState(false)
   const coinsId = useId()
@@ -1098,33 +1097,33 @@ function PaymentStep({ c, t, dispatch, onPix, onCard, card, onLocked, warn }) {
         ].map(([id, icon, label]) => {
           const on = c.method === id
           return (
-            <button
+            <label
               key={id}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              onClick={() => dispatch({ type: 'method', method: id })}
-              className={`flex flex-col items-start gap-3 rounded-[14px] border bg-white p-4 text-left text-base font-semibold leading-6 text-ink transition ${
-                on ? 'border-brand ring-1 ring-brand' : 'border-line hover:border-ink-4'
+              className={`flex cursor-pointer flex-col items-start gap-3 rounded-[14px] border p-4 text-base font-semibold leading-6 text-ink transition focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand ${
+                on ? 'border-brand bg-brand-0 ring-1 ring-brand' : 'border-line bg-white hover:border-ink-4'
               }`}
             >
-              <Ico name={icon} className={`size-6 ${on ? 'text-brand' : ''}`} />
-              {label}
-            </button>
+              <span className="flex w-full items-center justify-between">
+                <Ico name={icon} className={`size-6 ${on ? 'text-brand' : ''}`} />
+                <input
+                  type="radio"
+                  name="payment-method"
+                  value={id}
+                  checked={on}
+                  onChange={() => dispatch({ type: 'method', method: id })}
+                  className="size-4 accent-brand"
+                />
+              </span>
+              <span>{label}</span>
+            </label>
           )
         })}
       </div>
 
       {c.method === 'pix' && (
-        <div className="mt-5">
-          <div className="rounded-2xl border border-line bg-body-2 p-4 font-ui text-sm leading-6 text-ink-2">
-            Ao gerar o Pix, você terá <strong className="text-ink">10 minutos</strong> para pagar <strong className="text-ink">{brl(t.total)}</strong> pelo app do seu banco. A
-            confirmação costuma ser imediata.
-          </div>
-          <PurchaseTerms action="Gerar Pix" />
-          <div className="mt-5 flex justify-end">
-            <PrimaryButton className="max-lg:w-full" onClick={onPix}>Gerar Pix</PrimaryButton>
-          </div>
+        <div className="mt-5 rounded-2xl border border-line bg-body-2 p-4 font-ui text-sm leading-6 text-ink-2">
+          Ao gerar o Pix, você terá <strong className="text-ink">10 minutos</strong> para pagar <strong className="text-ink">{brl(t.total)}</strong> pelo app do seu banco. A
+          confirmação costuma ser imediata.
         </div>
       )}
       {c.method === 'cartao' && <CardForm c={c} t={t} dispatch={dispatch} card={card} onSubmit={onCard} />}
@@ -1133,10 +1132,7 @@ function PaymentStep({ c, t, dispatch, onPix, onCard, card, onLocked, warn }) {
 }
 
 function CardForm({ c, t, dispatch, card: cs, onSubmit }) {
-  const id = useId()
-  const { value: card, set: setCard, touched, setTouched } = cs
-  const errors = cardErrors(card)
-  const valid = Object.keys(errors).length === 0
+  const { id, value: card, set: setCard, touched, setTouched, errors, valid } = cs
   const set = (k, fmt = (v) => v) => (e) => setCard((x) => ({ ...x, [k]: fmt(e.target.value) }))
   const blur = (k) => () => setTouched((x) => ({ ...x, [k]: true }))
 
@@ -1167,6 +1163,7 @@ function CardForm({ c, t, dispatch, card: cs, onSubmit }) {
 
   return (
     <form
+      id={id}
       className="mt-5 grid grid-cols-2 gap-4"
       onSubmit={(e) => {
         e.preventDefault()
@@ -1209,14 +1206,6 @@ function CardForm({ c, t, dispatch, card: cs, onSubmit }) {
       <p className="col-span-2 font-ui text-xs text-ink-3">
         {valid ? `Total no cartão: ${brl(t.payTotal)}.` : 'Preencha os dados do cartão para finalizar a compra.'}
       </p>
-      <div className="col-span-2">
-        <PurchaseTerms action="Finalizar compra" />
-      </div>
-      <div className="col-span-2 flex justify-end">
-        <PrimaryButton className="max-lg:w-full" type="submit" disabled={!valid}>
-          Finalizar compra
-        </PrimaryButton>
-      </div>
     </form>
   )
 }
@@ -1254,14 +1243,13 @@ function SummaryRows({ t, order, className = '' }) {
 }
 
 /**
- * Celular/tablet: evento, ingressos e resumo num card só (Figma 10195:63007 "Seus ingressos"):
- * reserva no topo, espetáculo, ingressos em caixas claras, valores, divisor e total.
+ * Resumo do pagamento com cupom, ingressos, valores e ação final.
  */
-function MobileOrderCard({ t, order, orderDispatch, remaining = null, id = `${SUMMARY_ID}-m`, coupon = null, footer = null }) {
+function PaymentOrderCard({ t, order, orderDispatch, remaining, coupon, footer }) {
   return (
-    <Card as="div" id={id} className="flex scroll-mt-24 flex-col gap-4 lg:!p-4">
+    <Card as="div" id={SUMMARY_ID} className="flex scroll-mt-24 flex-col gap-4 lg:!p-4">
       {/* Desktop: tempo da reserva dentro do card, no topo; no celular ele fica fora, no topo da página */}
-      {remaining !== null && <ReserveTimer remaining={remaining} />}
+      <ReserveTimer remaining={remaining} className="hidden lg:flex" />
       <div>
         <p className="font-ui text-xs uppercase leading-4 text-brand">Resumo</p>
         <p className="mt-1 text-2xl font-bold leading-tight text-ink">{EVENT.title}</p>
