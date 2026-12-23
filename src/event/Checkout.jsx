@@ -1099,8 +1099,8 @@ function PaymentStep({ c, t, dispatch, onCard, card, onLocked, warn }) {
           return (
             <label
               key={id}
-              className={`flex cursor-pointer flex-col items-start gap-3 rounded-[14px] border p-4 text-base font-semibold leading-6 text-ink transition focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand ${
-                on ? 'border-brand bg-brand-0 ring-1 ring-brand' : 'border-line bg-white hover:border-ink-4'
+              className={`flex cursor-pointer flex-col items-start gap-3 rounded-[14px] border-2 bg-white p-4 text-base font-semibold leading-6 text-ink transition-colors ${
+                on ? 'border-brand' : 'border-line hover:border-ink-4'
               }`}
             >
               <span className="flex w-full items-center justify-between">
@@ -1111,7 +1111,7 @@ function PaymentStep({ c, t, dispatch, onCard, card, onLocked, warn }) {
                   value={id}
                   checked={on}
                   onChange={() => dispatch({ type: 'method', method: id })}
-                  className="size-4 accent-brand"
+                  className="size-4 accent-brand focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                 />
               </span>
               <span>{label}</span>
